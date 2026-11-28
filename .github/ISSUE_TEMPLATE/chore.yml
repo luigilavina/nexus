@@ -1,0 +1,30 @@
+name: Technical chore
+description: Propose maintenance, documentation, tooling, or infrastructure work.
+title: "NEX-XXX — "
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and objective
+      description: Explain the technical need and the outcome it should achieve.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Identify the areas to change and any relevant constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Describe how the result will be verified.
+    validations:
+      required: true
+  - type: textarea
+    id: planning
+    attributes:
+      label: Planning notes
+      description: Add known dependencies, suggested priority, or a branch name when available.
