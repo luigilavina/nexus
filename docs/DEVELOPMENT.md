@@ -25,6 +25,16 @@ Open the Nexus checkout in Codex so it can discover the versioned Skills under `
 
 Start with those two read-only prompts. Authorize GitHub reads when needed. Use `$git-manager review` for a local or GitHub PR review without edits. The agent follows the Skill instructions within the current repository and permissions.
 
+## GitHub Projects
+
+Use the repository issue to record the scope, acceptance criteria, dependencies, and validation evidence. Use the Project board to track status.
+
+1. Check the roadmap and existing issues before proposing a ticket. Use `$issue-manager create` to prepare an issue for owner approval. Add the approved issue to the Project and leave backlog work in the board's equivalent of **Todo**.
+2. When starting a ticket from `dev` with `$git-manager start NEX-XXX`, move its Project item to **In Progress** or the equivalent status. Work on one issue at a time.
+3. Use `$issue-manager update NEX-XXX` to record verified acceptance criteria. After the required PRs are merged and the issue is verified and closed, move the item to **Done** or the equivalent status. Check that the board and issue reflect the same outcome.
+
+Use read-only Project access to inspect the board. Obtain owner approval for Project changes, including creating a Project, adding an issue, or changing its status.
+
 ## Work a ticket
 
 1. Use `$issue-manager view NEX-001` to read a ticket, or `$issue-manager create` with the proposed scope. The Nexus ID identifies the work in the project, and GitHub assigns its own issue number. Use [the issue forms](../.github/ISSUE_TEMPLATE/) when creating an issue in the GitHub UI.
