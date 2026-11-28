@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a new capability or an improvement to an existing workflow.
+title: "NEX-XXX — "
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and objective
+      description: What user problem should this feature solve?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Describe the intended behavior and any important exclusions.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable outcomes that show the feature is ready.
+    validations:
+      required: true
+  - type: textarea
+    id: planning
+    attributes:
+      label: Planning notes
+      description: Add known dependencies, suggested priority, or a branch name when available.
