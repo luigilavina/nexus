@@ -1,15 +1,17 @@
 # Development workflow
 
+Use Node.js 24 LTS (24.15 or newer on the 24.x line) and npm for local development. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
+
 ## Run the web app locally
 
-Use Node.js 24 LTS and npm. From the repository root, install dependencies and start the Next.js development server.
+From the repository root, install dependencies and start the Next.js development server.
 
 ```sh
 npm ci
 npm run dev --workspace @nexus/web
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see the Nexus home page. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
+Open [http://localhost:3000](http://localhost:3000) to see the Nexus home page.
 
 Run the web checks from the repository root.
 
@@ -20,6 +22,27 @@ npm run build --workspace @nexus/web
 ```
 
 To serve the production build locally, run `npm run start --workspace @nexus/web` after the build succeeds.
+
+## Run the API locally
+
+From the repository root, install dependencies with `npm ci` and start the NestJS development server.
+
+```sh
+npm run dev --workspace @nexus/api
+```
+
+Open [http://127.0.0.1:3001/health](http://127.0.0.1:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
+
+Run the API checks from the repository root.
+
+```sh
+npm run lint --workspace @nexus/api
+npm run typecheck --workspace @nexus/api
+npm run build --workspace @nexus/api
+npm run test:smoke --workspace @nexus/api
+```
+
+The smoke test builds the API, starts it on an available local port, and calls `/health` over HTTP. To run the compiled API yourself, use `npm run start --workspace @nexus/api` after a successful build.
 
 ## GitHub CLI setup
 
