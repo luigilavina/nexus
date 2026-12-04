@@ -11,7 +11,32 @@ An intelligent workspace and productivity platform for individuals and small tea
 6. AI assistant: summarize work and suggest priorities; structured outputs and tool calling. Agent reads authorized tasks and calendar, proposes a schedule, requests explicit approval before mutations, validates actions and records an audit trail. RAG, embeddings, MCP and automations only after core functionality.
 
 ## MVP
-Account and private workspace, project/task CRUD, status/priority/deadlines, basic Kanban, basic dashboard. A usable release before optional AI, spreadsheet and calendar complexity. All data access scoped to authenticated users/workspaces. Demo data is fictional.
+
+An individual can sign in, organize work into projects and tasks in a private workspace, and see how that work is progressing.
+
+### User flows and acceptance criteria
+
+| User flow | Acceptance criteria |
+| --- | --- |
+| Create an account and access a private workspace | A new user can register, sign in, access their private workspace, and sign out. After signing out, they must sign in again to access workspace data. A user without access to a workspace cannot read or modify its projects or tasks, including when requesting them by ID. |
+| Manage projects | A signed-in user can create a project in their workspace, find it in the project list, open it, and edit it. The edits remain visible after a reload. After deleting a project, the user can no longer find it in the list or open it by ID. |
+| Manage tasks | A signed-in user can create a task in a project, open it, and edit its status, priority, and due date. The saved values remain visible after a reload. After deleting the task, the user can no longer find it in the project or open it by ID. |
+| Update progress in Kanban | A project board groups its tasks by status. Moving a task to another column updates its status in the task details, and the task stays in its new column after a reload. |
+| Review progress in the dashboard | The dashboard shows the workspace's task count by status. An empty workspace shows zero tasks, and moving a task changes the corresponding counts when the dashboard is reopened. |
+
+### Scope boundaries
+
+The first release covers individual use and basic progress tracking. Shared workspaces, invitations, advanced collaboration, calendar features, customizable tables, advanced analytics, and AI-assisted workflows are deferred. Use fictional data in demos.
+
+### Open decisions
+
+| Decision | Resolve before |
+| --- | --- |
+| Whether registration creates a private workspace automatically or prompts the user to set it up after signing in. | Implementing workspace onboarding. |
+| What happens to a project's tasks when the user deletes the project. | Implementing project deletion. |
+| Which task statuses and priority levels the first release offers. | Implementing task editing and Kanban. |
+
+Product scope and roadmap changes require owner approval.
 
 ## Product quality
 Responsive UI, accessible controls, loading/error/empty states, reliable authorization, clear documentation, repeatable local setup, tests and a portfolio demo. Costs must be approved before cloud or AI API use.
