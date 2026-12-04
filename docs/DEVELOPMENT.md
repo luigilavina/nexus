@@ -1,5 +1,26 @@
 # Development workflow
 
+## Run the web app locally
+
+Use Node.js 24 LTS and npm. From the repository root, install dependencies and start the Next.js development server.
+
+```sh
+npm ci
+npm run dev --workspace @nexus/web
+```
+
+Open [http://localhost:3000](http://localhost:3000) to see the Nexus home page. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
+
+Run the web checks from the repository root.
+
+```sh
+npm run lint --workspace @nexus/web
+npm run typecheck --workspace @nexus/web
+npm run build --workspace @nexus/web
+```
+
+To serve the production build locally, run `npm run start --workspace @nexus/web` after the build succeeds.
+
 ## GitHub CLI setup
 
 Install GitHub CLI on Windows with Winget. See the [GitHub CLI installation guide](https://github.com/cli/cli#installation) for other platforms.

@@ -1,0 +1,5 @@
+{
+  "files": {
+    "includes": ["**", "!!.next", "!next-env.d.ts"]
+  }
+}
