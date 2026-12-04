@@ -101,6 +101,7 @@ id_ed25519
 # Next.js build output
 .next
 out
+/apps/web/next-env.d.ts
 
 # Nuxt.js build / generate output
 .nuxt
