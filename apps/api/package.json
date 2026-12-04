@@ -1,0 +1,27 @@
+{
+  "name": "@nexus/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "nest start --watch --path tsconfig.json",
+    "lint": "biome lint . --error-on-warnings",
+    "typecheck": "tsc --noEmit",
+    "build": "nest build --path tsconfig.json",
+    "start": "node dist/main.js",
+    "pretest:smoke": "npm run build",
+    "test:smoke": "node --test test/health.smoke.test.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@nestjs/cli": "12.0.15",
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3"
+  }
+}
