@@ -3,18 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "prisma:migrate": "prisma migrate deploy",
+    "predev": "npm run prisma:generate",
     "dev": "nest start --watch --path tsconfig.json",
     "lint": "biome lint . --error-on-warnings",
+    "pretypecheck": "npm run prisma:generate",
     "typecheck": "tsc --noEmit",
+    "prebuild": "npm run prisma:generate",
     "build": "nest build --path tsconfig.json",
     "start": "node dist/main.js",
     "pretest:smoke": "npm run build",
-    "test:smoke": "node --test test/health.smoke.test.mjs"
+    "test:smoke": "node --test test/health.smoke.test.mjs",
+    "pretest:database": "npm run build",
+    "test:database": "node --test test/database.smoke.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -22,6 +33,7 @@
     "@biomejs/biome": "2.6.10",
     "@nestjs/cli": "12.0.15",
     "@types/node": "^24.0.0",
+    "prisma": "7.10.1",
     "typescript": "~5.9.3"
   }
 }

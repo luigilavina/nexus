@@ -62,6 +62,21 @@ psql -h 127.0.0.1 -p 5432 -U nexus -d nexus -W -c "SELECT 1;"
 
 Run `docker compose stop postgres` to stop the service while keeping the named data volume. PostgreSQL applies the initial database, user, and password settings when it first initializes an empty volume. Changing `.env` after initialization requires updating the existing database or role separately.
 
+## Apply the Prisma migrations
+
+With PostgreSQL running, set `DATABASE_URL` in the root `.env` using the same user, password, host port, and database as the Compose service. Use the placeholder URL in `.env.example` as a reference and percent-encode special characters in the credentials. Keep the real URL out of Git.
+
+From the repository root, validate the schema, generate the client, and apply the committed migrations to the database named by `DATABASE_URL`.
+
+```sh
+npm run prisma:validate --workspace @nexus/api
+npm run prisma:generate --workspace @nexus/api
+npm run prisma:migrate --workspace @nexus/api
+npm run test:database --workspace @nexus/api
+```
+
+Client generation also runs before API development, type checking, and builds. The database smoke test queries the migrated `users` table through NestJS and Prisma. Run it against a local PostgreSQL database with the migrations applied.
+
 ## GitHub CLI setup
 
 Install GitHub CLI on Windows with Winget. See the [GitHub CLI installation guide](https://github.com/cli/cli#installation) for other platforms.
