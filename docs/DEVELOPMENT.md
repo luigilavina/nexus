@@ -44,6 +44,24 @@ npm run test:smoke --workspace @nexus/api
 
 The smoke test builds the API, starts it on an available local port, and calls `/health` over HTTP. To run the compiled API yourself, use `npm run start --workspace @nexus/api` after a successful build.
 
+## Run PostgreSQL locally
+
+Start Docker, then copy `.env.example` to `.env` in the repository root. Set a local `POSTGRES_PASSWORD` before starting the database. Git ignores `.env`. Change `POSTGRES_PORT` if another service already uses port `5432`.
+
+```sh
+docker compose config --quiet
+docker compose up -d --wait postgres
+docker compose ps postgres
+```
+
+With a local `psql` client, connect using the settings in `.env`. The example below uses the default database, user, and port. Enter your local password when prompted. The query should return `1`.
+
+```sh
+psql -h 127.0.0.1 -p 5432 -U nexus -d nexus -W -c "SELECT 1;"
+```
+
+Run `docker compose stop postgres` to stop the service while keeping the named data volume. PostgreSQL applies the initial database, user, and password settings when it first initializes an empty volume. Changing `.env` after initialization requires updating the existing database or role separately.
+
 ## GitHub CLI setup
 
 Install GitHub CLI on Windows with Winget. See the [GitHub CLI installation guide](https://github.com/cli/cli#installation) for other platforms.
