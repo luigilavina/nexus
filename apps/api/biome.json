@@ -1,4 +1,13 @@
 {
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
+  "javascript": {
+    "parser": {
+      "unsafeParameterDecoratorsEnabled": true
+    }
+  },
   "files": {
     "includes": ["**", "!!dist", "!!src/generated/prisma"]
   }
