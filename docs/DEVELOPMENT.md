@@ -33,6 +33,8 @@ npm run dev --workspace @nexus/api
 
 Open [http://127.0.0.1:3001/health](http://127.0.0.1:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
 
+The account registration endpoint is `POST http://127.0.0.1:3001/auth/register`. Send a JSON object with `email` and `password`; the email is trimmed and lowercased, and passwords must contain at least 12 characters and no more than 128 UTF-8 bytes. A successful response contains only the user ID, normalized email, and creation time. Invalid input returns HTTP 400, a duplicate email returns HTTP 409, and more than five requests from the same IP in a minute return HTTP 429. Passwords are stored as Argon2id hashes. Registration does not create a workspace or sign the user in.
+
 Run the API checks from the repository root.
 
 ```sh
@@ -75,7 +77,7 @@ npm run prisma:migrate --workspace @nexus/api
 npm run test:database --workspace @nexus/api
 ```
 
-Client generation also runs before API development, type checking, and builds. The database smoke test queries the migrated `users` table through NestJS and Prisma. Run it against a local PostgreSQL database with the migrations applied.
+Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, the stored password hash, duplicate-email handling, input validation, and the registration rate limit through NestJS and Prisma. Run it against a local PostgreSQL database with the migrations applied.
 
 ## GitHub CLI setup
 
