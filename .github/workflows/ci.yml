@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate web and API
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_ci_password
+          POSTGRES_DB: nexus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus -d nexus"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://nexus:nexus_ci_password@localhost:5432/nexus?schema=public
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint web
+        run: npm run lint --workspace @nexus/web
+
+      - name: Typecheck web
+        run: npm run typecheck --workspace @nexus/web
+
+      - name: Build web
+        run: npm run build --workspace @nexus/web
+
+      - name: Lint API
+        run: npm run lint --workspace @nexus/api
+
+      - name: Validate Prisma schema
+        run: npm run prisma:validate --workspace @nexus/api
+
+      - name: Typecheck API
+        run: npm run typecheck --workspace @nexus/api
+
+      - name: Build API
+        run: npm run build --workspace @nexus/api
+
+      - name: Apply database migrations
+        run: npm run prisma:migrate --workspace @nexus/api
+
+      - name: Run API database smoke test
+        run: npm run test:database --workspace @nexus/api
+
+      - name: Run API HTTP smoke test
+        run: npm run test:smoke --workspace @nexus/api
