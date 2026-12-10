@@ -33,9 +33,12 @@ The first release covers individual use and basic progress tracking. Shared work
 | Decision | Resolve before |
 | --- | --- |
 | Whether registration creates a private workspace automatically or prompts the user to set it up after signing in. | Implementing workspace onboarding. |
-| Which task statuses and priority levels the first release offers. | Implementing task editing and Kanban. |
 
 Deleting a project permanently deletes its tasks. The web client must ask for confirmation before deletion. See [ADR 0004](decisions/0004-project-deletion.md).
+
+### Task status and priority
+
+Tasks use the statuses `TODO`, `IN_PROGRESS`, and `DONE`; new tasks default to `TODO`. Priorities are `LOW`, `MEDIUM`, and `HIGH`; new tasks default to `MEDIUM`. Task editing, due-date behavior, and Kanban interactions are defined in their implementation tickets. See [ADR 0005](decisions/0005-task-status-and-priority.md).
 
 Product scope and roadmap changes require owner approval.
 
