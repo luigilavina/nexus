@@ -454,6 +454,94 @@ test("registration, authentication, and private workspace authorization are enfo
   const task = await taskResponse.json();
   assert.equal(task.title, "Review project plan");
   assert.equal(task.projectId, project.id);
+  assert.equal(task.status, "TODO");
+  assert.equal(task.priority, "MEDIUM");
+
+  const taskDetailPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${task.id}`;
+  const unauthenticatedTaskRead = await request(taskDetailPath, {
+    method: "GET",
+  });
+  assert.equal(unauthenticatedTaskRead.status, 401);
+
+  const taskDetail = await request(taskDetailPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(taskDetail.status, 200);
+  assert.equal((await taskDetail.json()).status, "TODO");
+
+  const updateTask = async (body) =>
+    request(taskDetailPath, {
+      method: "PATCH",
+      body,
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    });
+  const updatedTaskResponse = await updateTask({
+    title: "  Updated project plan  ",
+    status: "IN_PROGRESS",
+    priority: "HIGH",
+  });
+  assert.equal(updatedTaskResponse.status, 200);
+  assert.deepEqual(
+    (({ title, status, priority }) => ({ title, status, priority }))(
+      await updatedTaskResponse.json(),
+    ),
+    { title: "Updated project plan", status: "IN_PROGRESS", priority: "HIGH" },
+  );
+
+  for (const status of ["TODO", "IN_PROGRESS", "DONE"]) {
+    const response = await updateTask({ status });
+    assert.equal(response.status, 200);
+  }
+  for (const priority of ["LOW", "MEDIUM", "HIGH"]) {
+    const response = await updateTask({ priority });
+    assert.equal(response.status, 200);
+  }
+
+  for (const body of [
+    { title: " " },
+    { status: "BLOCKED" },
+    { priority: "URGENT" },
+    {},
+    { dueDate: "2026-12-31" },
+  ]) {
+    const response = await updateTask(body);
+    assert.equal(response.status, 400);
+  }
+
+  const unauthenticatedTaskUpdate = await request(taskDetailPath, {
+    method: "PATCH",
+    body: { status: "DONE" },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedTaskUpdate.status, 401);
+
+  const siblingProjectResponse = await request(
+    `/workspaces/${workspace.id}/projects`,
+    {
+      body: { name: "Second project" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(siblingProjectResponse.status, 201);
+  const siblingProject = await siblingProjectResponse.json();
+  const wrongProjectTaskRead = await request(
+    `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${task.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(wrongProjectTaskRead.status, 404);
+  const wrongProjectTaskUpdate = await request(
+    `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${task.id}`,
+    {
+      method: "PATCH",
+      body: { status: "DONE" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongProjectTaskUpdate.status, 404);
 
   const invalidTask = await request(
     `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
@@ -472,13 +560,40 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(ownerTasksResponse.status, 200);
   assert.deepEqual(
-    (await ownerTasksResponse.json()).map(({ id, projectId, title }) => ({
-      id,
-      projectId,
-      title,
-    })),
-    [{ id: task.id, projectId: project.id, title: "Review project plan" }],
+    (await ownerTasksResponse.json()).map(
+      ({ id, projectId, title, status, priority }) => ({
+        id,
+        projectId,
+        title,
+        status,
+        priority,
+      }),
+    ),
+    [
+      {
+        id: task.id,
+        projectId: project.id,
+        title: "Updated project plan",
+        status: "DONE",
+        priority: "HIGH",
+      },
+    ],
   );
+  const persistedTask = await prisma.task.findUnique({
+    where: { id: task.id },
+  });
+  assert.equal(persistedTask.title, "Updated project plan");
+  assert.equal(persistedTask.status, "DONE");
+  assert.equal(persistedTask.priority, "HIGH");
+  const finalTaskDetail = await request(taskDetailPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(finalTaskDetail.status, 200);
+  const finalTask = await finalTaskDetail.json();
+  assert.equal(finalTask.title, "Updated project plan");
+  assert.equal(finalTask.status, "DONE");
+  assert.equal(finalTask.priority, "HIGH");
 
   const nonMemberProjectList = await request(
     `/workspaces/${workspace.id}/projects`,
@@ -497,6 +612,11 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: otherCookie },
   );
   assert.equal(nonMemberTaskList.status, 404);
+  const nonMemberTaskRead = await request(taskDetailPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberTaskRead.status, 404);
 
   const nonMemberTaskCreate = await request(
     `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
@@ -508,6 +628,13 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(nonMemberTaskCreate.status, 404);
+  const nonMemberTaskUpdate = await request(taskDetailPath, {
+    method: "PATCH",
+    body: { status: "DONE" },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberTaskUpdate.status, 404);
 
   const nonMemberProjectCreate = await request(
     `/workspaces/${workspace.id}/projects`,
@@ -571,6 +698,21 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: ownerCookie },
   );
   assert.equal(wrongWorkspaceTaskList.status, 404);
+  const wrongWorkspaceTaskRead = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}/tasks/${task.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(wrongWorkspaceTaskRead.status, 404);
+  const wrongWorkspaceTaskUpdate = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}/tasks/${task.id}`,
+    {
+      method: "PATCH",
+      body: { status: "TODO" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongWorkspaceTaskUpdate.status, 404);
 
   const ownerReadOtherTasks = await request(
     `/workspaces/${otherWorkspace.id}/projects/${otherProject.id}/tasks`,
@@ -639,7 +781,10 @@ test("registration, authentication, and private workspace authorization are enfo
     `/workspaces/${workspace.id}/projects`,
     { method: "GET", cookie: ownerCookie },
   );
-  assert.deepEqual(await projectsAfterDelete.json(), []);
+  assert.deepEqual(
+    (await projectsAfterDelete.json()).map(({ id, name }) => ({ id, name })),
+    [{ id: siblingProject.id, name: "Second project" }],
+  );
 
   const deletedProjectRead = await request(
     `/workspaces/${workspace.id}/projects/${project.id}`,

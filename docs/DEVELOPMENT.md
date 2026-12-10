@@ -41,7 +41,9 @@ Create a private workspace with `POST /workspaces` while signed in, using a JSON
 
 Create a project in a workspace with `POST /workspaces/{workspaceId}/projects` and a JSON body such as `{"name":"Planning"}`. List projects with `GET /workspaces/{workspaceId}/projects`, read one with `GET /workspaces/{workspaceId}/projects/{projectId}`, update its name with `PATCH /workspaces/{workspaceId}/projects/{projectId}`, and permanently delete it with `DELETE /workspaces/{workspaceId}/projects/{projectId}`. Each endpoint requires a valid session and membership in the specified workspace; requests for a missing or inaccessible workspace or project return HTTP 404. Project names are trimmed and must contain 1 to 100 characters. Create, update, and delete requests also require an `Origin` matching `WEB_ORIGIN`. Project deletion permanently deletes its tasks; the future web client must ask for confirmation before deletion.
 
-Create a task with `POST /workspaces/{workspaceId}/projects/{projectId}/tasks` using a JSON body such as `{"title":"Review the roadmap"}`. List tasks with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks`. Both endpoints require a valid session and membership in the workspace containing the project. A project that does not belong to the specified workspace or is inaccessible returns HTTP 404. Task titles are trimmed and must contain 1 to 200 characters. Creation also requires an `Origin` matching `WEB_ORIGIN`. This initial task API does not yet include status, priority, or due date.
+Create a task with `POST /workspaces/{workspaceId}/projects/{projectId}/tasks` using a JSON body such as `{"title":"Review the roadmap"}`. List tasks with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks`. Both endpoints require a valid session and membership in the workspace containing the project. A project that does not belong to the specified workspace or is inaccessible returns HTTP 404. Task titles are trimmed and must contain 1 to 200 characters. Creation also requires an `Origin` matching `WEB_ORIGIN`.
+
+Read one task with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}` and update it with `PATCH` on the same path. These endpoints require a valid session and workspace membership; a task that does not belong to the specified project and workspace, or is inaccessible, returns HTTP 404. Updates accept one or more of `title`, `status`, and `priority`, reject empty or unsupported fields, trim titles to 1–200 characters, and validate status (`TODO`, `IN_PROGRESS`, `DONE`) and priority (`LOW`, `MEDIUM`, `HIGH`). New tasks default to `TODO` and `MEDIUM`. Updates require an `Origin` matching `WEB_ORIGIN`. Due dates remain separate work.
 
 Run the API checks from the repository root.
 
@@ -85,7 +87,7 @@ npm run prisma:migrate --workspace @nexus/api
 npm run test:database --workspace @nexus/api
 ```
 
-Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, password hashing, login and logout, session revocation, private workspace creation, and membership-based access through NestJS and Prisma. It also checks invalid input, duplicate email, rate limiting, unauthenticated access, and non-member denial. Run it against a local PostgreSQL database with the migrations applied.
+Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, password hashing, login and logout, session revocation, private workspace creation, and membership-based access through NestJS and Prisma. It also checks project and task creation, listing, task detail reads and updates, status and priority validation, project/workspace isolation, invalid input, duplicate email, rate limiting, unauthenticated access, and non-member denial. Run it against a local PostgreSQL database with the migrations applied.
 
 ## GitHub CLI setup
 

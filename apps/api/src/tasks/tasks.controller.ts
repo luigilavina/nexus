@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Inject,
+  Patch,
   Param,
   Post,
   Req,
@@ -18,7 +19,9 @@ interface AuthenticatedRequest {
 
 @Controller("workspaces/:workspaceId/projects/:projectId/tasks")
 export class TasksController {
-  constructor(@Inject(TasksService) private readonly tasksService: TasksService) {}
+  constructor(
+    @Inject(TasksService) private readonly tasksService: TasksService,
+  ) {}
 
   @Post()
   @UseGuards(SessionGuard, RequestOriginGuard)
@@ -44,5 +47,39 @@ export class TasksController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.tasksService.list(workspaceId, projectId, request.user.id);
+  }
+
+  @Get(":taskId")
+  @UseGuards(SessionGuard)
+  read(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Param("taskId") taskId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.tasksService.read(
+      workspaceId,
+      projectId,
+      taskId,
+      request.user.id,
+    );
+  }
+
+  @Patch(":taskId")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  update(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Param("taskId") taskId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.tasksService.update(
+      workspaceId,
+      projectId,
+      taskId,
+      input,
+      request.user.id,
+    );
   }
 }
