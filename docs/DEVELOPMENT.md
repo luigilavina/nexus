@@ -179,3 +179,5 @@ Members can export the currently visible rows to UTF-8 CSV, including the active
 The API creates rows in batches at `POST /workspaces/:workspaceId/tables/:tableId/rows/bulk`. A request contains 1 to 100 row objects in a `rows` array; every row uses the same `{ values }` shape and column-type validation as single-row creation. The batch is atomic: an invalid row rejects the request without persisting any rows.
 
 The web app imports CSV files up to 64 KiB with 1–100 data rows. Headers must uniquely match the current column names; the preview validates text, finite numbers, calendar dates, and `true`/`false` values before the member confirms import. The file stays in the browser until confirmation, and an uncertain result refreshes the table and requires the member to select and review the file again before another attempt.
+
+The initial Smart Tables formula contract is recorded in [ADR 0008](decisions/0008-smart-table-formulas.md). Formula implementation remains a separate ticket.
