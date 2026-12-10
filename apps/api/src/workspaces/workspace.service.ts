@@ -127,14 +127,20 @@ export class WorkspaceService {
     });
   }
 
-  async taskActivity(workspaceId: string, userId: string, projectId?: unknown) {
+  async taskActivity(
+    workspaceId: string,
+    userId: string,
+    projectId?: unknown,
+    requestedMonths?: unknown,
+  ) {
     if (!this.isUuid(workspaceId)) {
       throw new NotFoundException("Workspace not found.");
     }
 
+    const months = this.parseActivityMonths(requestedMonths);
     const now = new Date();
     const start = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months + 1, 1),
     );
     const end = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
@@ -168,7 +174,7 @@ export class WorkspaceService {
         groups.map(({ month, createdTasks }) => [month, Number(createdTasks)]),
       );
 
-      return Array.from({ length: 12 }, (_, index) => {
+      return Array.from({ length: months }, (_, index) => {
         const month = new Date(
           Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index, 1),
         )
@@ -211,6 +217,14 @@ export class WorkspaceService {
     }
 
     return { projectId: project.id };
+  }
+
+  private parseActivityMonths(value: unknown): number {
+    if (value === undefined) return 12;
+    if (value === "3" || value === "6" || value === "12") {
+      return Number(value);
+    }
+    throw new BadRequestException("Invalid analytics date range.");
   }
 
   private parseInput(input: unknown): WorkspaceInput {
