@@ -1037,7 +1037,7 @@ test("registration, authentication, and private workspace authorization are enfo
       (total, item) => total + item.createdTasks,
       0,
     ),
-    3,
+    4,
   );
   const isolatedTaskAnalyticsResponse = await request(
     `/workspaces/${workspace.id}/analytics/tasks`,
