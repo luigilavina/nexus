@@ -49,6 +49,15 @@ An implementation must enforce these lifecycle states and transitions:
 - Audit writes must be associated with the state transition they describe. The implementation must avoid reporting an action as applied when its outcome is unknown.
 - Retention, user export/deletion behavior, and operational access to audit records must be decided in the implementation ticket before persistent audit data is introduced.
 
+### Initial persistence boundary
+
+- `AgentRun` stores the workspace, initiating user, lifecycle state, proposal version, expiry, and timestamps. Its ordered `AgentRunAction` rows form the current proposal snapshot.
+- The first stored actions are limited to updating an existing task's status, priority, or due date, including clearing a due date. Each proposal can contain at most 20 actions. Action values use enums or a calendar date; the schema has no fields for prompts, task descriptions, credentials, session material, provider output, or unrestricted text.
+- `AgentAuditEvent` stores lifecycle/action event and outcome enums, actor type and optional user ID, proposal version, and optional task UUID reference. It has no free-form message or payload field.
+- Run, action, and audit-event foreign keys include the workspace ID where needed to reject cross-workspace references. Deleting a workspace deletes its runs, actions, and events. Deleting an initiating user deletes their runs and associated records; deleting another user who acted on an event deletes that user's events.
+- This stage has no time-based retention or export mechanism. Records remain until the owning workspace or user is deleted. Audit events are append-only through application behavior; parent deletion is the intentional privacy deletion path.
+- Expiry is stored explicitly and has no automatic extension. API validation, state transition enforcement, proposal writing, and action execution remain future work.
+
 ### Provider boundary
 
 - The approval workflow is provider-neutral. A provider may propose structured actions from minimized authorized context; it receives no credentials or execution tools.

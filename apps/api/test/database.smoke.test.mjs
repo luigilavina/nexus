@@ -2055,6 +2055,200 @@ test("registration, authentication, and private workspace authorization are enfo
     null,
   );
 
+  const agentOwner = await prisma.user.create({
+    data: {
+      email: `agent-owner-${randomUUID()}@example.com`,
+      passwordHash: "database-fixture-hash",
+    },
+  });
+  const agentWorkspace = await prisma.workspace.create({
+    data: { name: "Agent storage fixture" },
+  });
+  const agentRun = await prisma.agentRun.create({
+    data: {
+      workspaceId: agentWorkspace.id,
+      initiatorUserId: agentOwner.id,
+      state: "PENDING_APPROVAL",
+      proposalVersion: 1,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      actions: {
+        create: [
+          {
+            position: 0,
+            actionType: "TASK_STATUS_UPDATE",
+            resourceId: randomUUID(),
+            taskStatus: "IN_PROGRESS",
+          },
+        ],
+      },
+    },
+    include: { actions: true },
+  });
+  assert.equal(agentRun.actions.length, 1);
+  assert.equal(agentRun.actions[0].taskStatus, "IN_PROGRESS");
+
+  const agentProposalEvent = await prisma.agentAuditEvent.create({
+    data: {
+      workspaceId: agentWorkspace.id,
+      agentRunId: agentRun.id,
+      proposalVersion: agentRun.proposalVersion,
+      actorType: "USER",
+      actorUserId: agentOwner.id,
+      eventType: "PROPOSAL_CREATED",
+      outcomeCode: "ACCEPTED",
+    },
+  });
+
+  const otherAgentWorkspace = await prisma.workspace.create({
+    data: { name: "Other agent storage fixture" },
+  });
+  await assert.rejects(
+    prisma.agentAuditEvent.create({
+      data: {
+        workspaceId: otherAgentWorkspace.id,
+        agentRunId: agentRun.id,
+        proposalVersion: agentRun.proposalVersion,
+        actorType: "SYSTEM",
+        eventType: "EXECUTION_STARTED",
+        outcomeCode: "ACCEPTED",
+      },
+    }),
+    (error) => error.code === "P2003",
+  );
+  await assert.rejects(
+    prisma.agentAuditEvent.create({
+      data: {
+        workspaceId: agentWorkspace.id,
+        agentRunId: agentRun.id,
+        proposalVersion: agentRun.proposalVersion,
+        actorType: "USER",
+        eventType: "PROPOSAL_CREATED",
+        outcomeCode: "ACCEPTED",
+      },
+    }),
+    (error) =>
+      error.code === "P2039" &&
+      error.message.includes("agent_audit_events_actor_shape_check"),
+  );
+  await assert.rejects(
+    prisma.agentAuditEvent.create({
+      data: {
+        workspaceId: agentWorkspace.id,
+        agentRunId: agentRun.id,
+        proposalVersion: agentRun.proposalVersion,
+        actorType: "SYSTEM",
+        eventType: "ACTION_APPLIED",
+        actionType: "TASK_STATUS_UPDATE",
+        resourceType: "TASK",
+        outcomeCode: "APPLIED",
+      },
+    }),
+    (error) =>
+      error.code === "P2039" &&
+      error.message.includes("agent_audit_events_resource_shape_check"),
+  );
+
+  await assert.rejects(
+    prisma.agentRunAction.create({
+      data: {
+        workspaceId: agentWorkspace.id,
+        agentRunId: agentRun.id,
+        position: 20,
+        actionType: "TASK_STATUS_UPDATE",
+        resourceId: randomUUID(),
+        taskStatus: "DONE",
+      },
+    }),
+    (error) =>
+      error.code === "P2039" &&
+      error.message.includes("agent_run_actions_position_bounded_check"),
+  );
+  await assert.rejects(
+    prisma.agentRunAction.create({
+      data: {
+        workspaceId: agentWorkspace.id,
+        agentRunId: agentRun.id,
+        position: 1,
+        actionType: "TASK_STATUS_UPDATE",
+        resourceId: randomUUID(),
+        taskPriority: "HIGH",
+      },
+    }),
+    (error) =>
+      error.code === "P2039" &&
+      error.message.includes("agent_run_actions_shape_check"),
+  );
+
+  await prisma.user.delete({ where: { id: agentOwner.id } });
+  assert.equal(await prisma.agentRun.findUnique({ where: { id: agentRun.id } }), null);
+  assert.equal(
+    await prisma.agentRunAction.findUnique({ where: { id: agentRun.actions[0].id } }),
+    null,
+  );
+  assert.equal(
+    await prisma.agentAuditEvent.findUnique({
+      where: { id: agentProposalEvent.id },
+    }),
+    null,
+  );
+  await prisma.workspace.delete({ where: { id: agentWorkspace.id } });
+  await prisma.workspace.delete({ where: { id: otherAgentWorkspace.id } });
+
+  const workspaceCascadeUser = await prisma.user.create({
+    data: {
+      email: `agent-cascade-${randomUUID()}@example.com`,
+      passwordHash: "database-fixture-hash",
+    },
+  });
+  const workspaceCascade = await prisma.workspace.create({
+    data: { name: "Agent workspace cascade fixture" },
+  });
+  const workspaceCascadeRun = await prisma.agentRun.create({
+    data: {
+      workspaceId: workspaceCascade.id,
+      initiatorUserId: workspaceCascadeUser.id,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      actions: {
+        create: [
+          {
+            position: 0,
+            actionType: "TASK_DUE_DATE_CLEAR",
+            resourceId: randomUUID(),
+          },
+        ],
+      },
+    },
+    include: { actions: true },
+  });
+  const workspaceCascadeEvent = await prisma.agentAuditEvent.create({
+    data: {
+      workspaceId: workspaceCascade.id,
+      agentRunId: workspaceCascadeRun.id,
+      proposalVersion: workspaceCascadeRun.proposalVersion,
+      actorType: "SYSTEM",
+      eventType: "RUN_CANCELLED",
+      outcomeCode: "CANCELLED",
+    },
+  });
+  await prisma.workspace.delete({ where: { id: workspaceCascade.id } });
+  assert.equal(
+    await prisma.agentRun.findUnique({ where: { id: workspaceCascadeRun.id } }),
+    null,
+  );
+  assert.equal(
+    await prisma.agentRunAction.findUnique({
+      where: { id: workspaceCascadeRun.actions[0].id },
+    }),
+    null,
+  );
+  assert.equal(
+    await prisma.agentAuditEvent.findUnique({
+      where: { id: workspaceCascadeEvent.id },
+    }),
+    null,
+  );
+  await prisma.user.delete({ where: { id: workspaceCascadeUser.id } });
+
   const logout = await request("/auth/logout", {
     method: "POST",
     cookie: ownerCookie,
