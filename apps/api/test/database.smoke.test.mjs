@@ -1308,11 +1308,23 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.deepEqual(Object.keys(assistantSummary).sort(), [
     "suggestions",
     "summary",
+    "taskCount",
   ]);
-  assert.match(assistantSummary.summary, /1 task is to do/);
+  assert.equal(assistantSummary.taskCount, 1);
+  assert.match(assistantSummary.summary, /1 tarefa está a fazer/);
   assert.equal(assistantSummary.suggestions.length, 1);
   assert.equal(assistantSummary.suggestions[0].taskId, task.id);
-  assert.match(assistantSummary.suggestions[0].reason, /medium-priority/);
+  assert.equal(assistantSummary.suggestions[0].title, task.title);
+  assert.match(assistantSummary.suggestions[0].reason, /prioridade média/);
+
+  const englishAssistantSummary = await request(assistantSummaryPath, {
+    body: { locale: "en" },
+    cookie: ownerCookie,
+  });
+  assert.equal(englishAssistantSummary.status, 200);
+  const englishAssistantData = await englishAssistantSummary.json();
+  assert.match(englishAssistantData.summary, /1 task is to do/);
+  assert.match(englishAssistantData.suggestions[0].reason, /medium-priority/);
 
   const taskDetailPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${task.id}`;
   const unauthenticatedTaskRead = await request(taskDetailPath, {
@@ -1771,7 +1783,8 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(emptyAssistantSummary.status, 200);
   assert.deepEqual(await emptyAssistantSummary.json(), {
-    summary: "No tasks are available in this workspace yet.",
+    summary: "Ainda não há tarefas neste espaço de trabalho.",
+    taskCount: 0,
     suggestions: [],
   });
   const emptyTaskAnalyticsResponse = await request(

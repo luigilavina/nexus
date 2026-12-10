@@ -77,6 +77,24 @@ const portugueseCopy: Record<string, string> = {
 	Projects: "Projetos",
 	Calendar: "Agenda",
 	"Smart tables": "Planilhas",
+	Assistant: "Assistente",
+	"Workspace assistant": "Assistente do espaço",
+	"Read-only summary": "Resumo somente leitura",
+	"A read-only snapshot of the selected workspace's tasks.":
+		"Um resumo somente leitura das tarefas do espaço selecionado.",
+	"Refresh summary": "Atualizar resumo",
+	"Updating summary…": "Atualizando resumo…",
+	"Loading assistant summary…": "Carregando resumo do assistente…",
+	"Nexus could not load the assistant summary. Try again.":
+		"Não foi possível carregar o resumo do assistente. Tente novamente.",
+	"Workspace summary": "Resumo do espaço",
+	"The selected workspace has no tasks yet.":
+		"O espaço selecionado ainda não tem tarefas.",
+	"This summary is advisory and does not change your tasks.":
+		"Este resumo é apenas uma orientação e não altera suas tarefas.",
+	"Suggested tasks": "Tarefas sugeridas",
+	"No suggestions are available for this workspace right now.":
+		"Não há sugestões disponíveis para este espaço no momento.",
 	", with zero as the baseline. The table below provides the same data as text.":
 		", com zero como referência. A tabela abaixo apresenta os mesmos dados em texto.",
 	"Accessible values for the": "Valores acessíveis para",
