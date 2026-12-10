@@ -1,6 +1,6 @@
 import type {
-  AssistantSuggestion,
-  AssistantSummary,
+  AssistantProviderSuggestion,
+  AssistantProviderSummary,
   AssistantTaskFact,
 } from "./assistant.types";
 
@@ -35,7 +35,7 @@ function invalidResponse(): never {
 export function validateAssistantResponse(
   value: unknown,
   tasks: readonly AssistantTaskFact[],
-): AssistantSummary {
+): AssistantProviderSummary {
   if (!isRecord(value) || !hasExactKeys(value, ["summary", "suggestions"])) {
     return invalidResponse();
   }
@@ -52,7 +52,7 @@ export function validateAssistantResponse(
 
   const allowedTaskIds = new Set(tasks.map((task) => task.taskId));
   const suggestedTaskIds = new Set<string>();
-  const suggestions: AssistantSuggestion[] = [];
+  const suggestions: AssistantProviderSuggestion[] = [];
 
   for (const suggestion of value.suggestions) {
     if (

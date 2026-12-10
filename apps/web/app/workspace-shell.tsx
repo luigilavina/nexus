@@ -3,7 +3,12 @@
 import { type ReactNode, useState } from "react";
 import { useLocale } from "./locale";
 
-export type WorkspaceView = "home" | "projects" | "calendar" | "tables";
+export type WorkspaceView =
+	| "home"
+	| "projects"
+	| "calendar"
+	| "tables"
+	| "assistant";
 
 interface WorkspaceShellProps {
 	activeView: WorkspaceView;
@@ -19,6 +24,7 @@ const navigation: { id: WorkspaceView; label: string; icon: string }[] = [
 	{ id: "projects", label: "Projects", icon: "projects" },
 	{ id: "calendar", label: "Calendar", icon: "calendar" },
 	{ id: "tables", label: "Smart tables", icon: "tables" },
+	{ id: "assistant", label: "Assistant", icon: "conversations" },
 ];
 
 function Icon({ name }: { name: string }) {

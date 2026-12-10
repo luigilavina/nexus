@@ -14,6 +14,7 @@ import WorkspaceShell, {
 	LanguageControl,
 	type WorkspaceView,
 } from "./workspace-shell";
+import WorkspaceAssistant from "./workspace-assistant";
 import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 
@@ -1019,6 +1020,12 @@ export default function Home() {
 										? projectState.items
 										: []
 								}
+								onSessionExpired={handleSessionExpired}
+							/>
+						) : activeView === "assistant" ? (
+							<WorkspaceAssistant
+								key={selectedWorkspaceId}
+								workspaceId={selectedWorkspaceId}
 								onSessionExpired={handleSessionExpired}
 							/>
 						) : activeView === "tables" ? (

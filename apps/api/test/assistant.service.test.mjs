@@ -115,9 +115,38 @@ test("reads only authorized minimized facts and caps provider context at 100 tas
   assert.equal(providerFacts[0].title.length, 200);
   assert.equal(providerFacts[0].dueDate, "2026-12-15");
   assert.equal("description" in providerFacts[0], false);
+  assert.equal(result.taskCount, 100);
   assert.deepEqual(result.suggestions, [
-    { taskId: providerFacts[0].taskId, reason: "Review this task." },
+    {
+      taskId: providerFacts[0].taskId,
+      reason: "Review this task.",
+      title: providerFacts[0].title,
+    },
   ]);
+});
+
+test("accepts only a supported assistant locale and enriches titles from authorized facts", async () => {
+  const rows = [task(8, { title: "Authorized title" })];
+  const { service } = createService({ tasks: rows });
+
+  await assert.rejects(
+    service.summarize(workspaceId, userId, { locale: "fr" }),
+    (error) => error.status === 400,
+  );
+
+  const portuguese = await service.summarize(workspaceId, userId, {
+    locale: "pt-BR",
+  });
+  const english = await service.summarize(workspaceId, userId, {
+    locale: "en",
+  });
+
+  assert.match(portuguese.summary, /^No espaço selecionado/);
+  assert.match(portuguese.suggestions[0].reason, /^Revise esta tarefa/);
+  assert.equal(portuguese.suggestions[0].title, "Authorized title");
+  assert.match(english.summary, /^In the selected task context/);
+  assert.match(english.suggestions[0].reason, /^Review this/);
+  assert.equal(english.suggestions[0].title, "Authorized title");
 });
 
 test("rejects free-form request bodies before reading workspace data", async () => {
@@ -136,7 +165,8 @@ test("returns a valid empty-workspace response", async () => {
   const { service } = createService();
 
   assert.deepEqual(await service.summarize(workspaceId, userId), {
-    summary: "No tasks are available in this workspace yet.",
+    summary: "Ainda não há tarefas neste espaço de trabalho.",
+    taskCount: 0,
     suggestions: [],
   });
 });
@@ -168,8 +198,8 @@ test("mock summaries and suggestions are deterministic and read-only", async () 
   ];
   const originalFacts = structuredClone(facts);
 
-  const first = await provider.summarize(facts);
-  const second = await provider.summarize(facts);
+  const first = await provider.summarize(facts, "en");
+  const second = await provider.summarize(facts, "en");
 
   assert.deepEqual(first, second);
   assert.deepEqual(facts, originalFacts);
@@ -180,6 +210,10 @@ test("mock summaries and suggestions are deterministic and read-only", async () 
     },
     { taskId: facts[1].taskId, reason: "Review this low-priority open task." },
   ]);
+
+  const portuguese = await provider.summarize(facts, "pt-BR");
+  assert.match(portuguese.summary, /^No espaço selecionado/);
+  assert.match(portuguese.suggestions[0].reason, /^Revise esta tarefa/);
 });
 
 test("validates response sizes, structure, and task references", () => {
@@ -201,6 +235,12 @@ test("validates response sizes, structure, and task references", () => {
   for (const invalid of [
     { ...valid, summary: "x".repeat(801) },
     { ...valid, unexpected: "field" },
+    {
+      ...valid,
+      suggestions: [
+        { ...valid.suggestions[0], title: "Provider supplied title" },
+      ],
+    },
     {
       ...valid,
       suggestions: Array.from({ length: 6 }, () => valid.suggestions[0]),

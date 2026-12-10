@@ -7,21 +7,30 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma.service";
 import { AssistantProvider } from "./assistant.provider";
-import type { AssistantTaskFact } from "./assistant.types";
+import type { AssistantLocale, AssistantTaskFact } from "./assistant.types";
 import { validateAssistantResponse } from "./assistant-response";
 
 const MAX_ASSISTANT_TASKS = 100;
 const WORKSPACE_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function isEmptyRequest(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (typeof value === "object" &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.keys(value).length === 0)
-  );
+function readLocale(value: unknown): AssistantLocale {
+  if (value === undefined) return "pt-BR";
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new BadRequestException("Invalid assistant request.");
+  }
+
+  const keys = Object.keys(value);
+  if (keys.length === 0) return "pt-BR";
+  if (keys.length !== 1 || keys[0] !== "locale") {
+    throw new BadRequestException("Invalid assistant request.");
+  }
+
+  const locale = (value as { locale?: unknown }).locale;
+  if (locale !== "pt-BR" && locale !== "en") {
+    throw new BadRequestException("Invalid assistant request.");
+  }
+  return locale;
 }
 
 @Injectable()
@@ -32,10 +41,8 @@ export class AssistantService {
     private readonly assistantProvider: AssistantProvider,
   ) {}
 
-  async summarize(workspaceId: string, userId: string, request: unknown) {
-    if (!isEmptyRequest(request)) {
-      throw new BadRequestException("Invalid assistant request.");
-    }
+  async summarize(workspaceId: string, userId: string, request?: unknown) {
+    const locale = readLocale(request);
     if (!WORKSPACE_ID_PATTERN.test(workspaceId)) {
       throw new NotFoundException("Workspace not found.");
     }
@@ -79,8 +86,22 @@ export class AssistantService {
       }));
 
     try {
-      const response = await this.assistantProvider.summarize(taskFacts);
-      return validateAssistantResponse(response, taskFacts);
+      const response = await this.assistantProvider.summarize(
+        taskFacts,
+        locale,
+      );
+      const validated = validateAssistantResponse(response, taskFacts);
+      const tasksById = new Map(taskFacts.map((task) => [task.taskId, task]));
+      const suggestions = validated.suggestions.map((suggestion) => {
+        const task = tasksById.get(suggestion.taskId);
+        if (!task) throw new Error("Validated task reference was missing.");
+        return { ...suggestion, title: task.title };
+      });
+      return {
+        summary: validated.summary,
+        taskCount: taskFacts.length,
+        suggestions,
+      };
     } catch {
       throw new ServiceUnavailableException(
         "Assistant summary is temporarily unavailable.",
