@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "lint": "biome lint . --error-on-warnings",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test app/workspace-table-row-sorting.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "next build",
     "start": "next start"
