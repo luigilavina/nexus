@@ -1,5 +1,10 @@
 import type { TableColumn, TableRow } from "./workspace-table-row-sorting.ts";
 
+export type TypedRowFilter = {
+	columnId: string;
+	value: string | number | boolean;
+};
+
 export function filterTableRows(
 	rows: TableRow[],
 	columns: TableColumn[],
@@ -20,4 +25,25 @@ export function filterTableRows(
 			);
 		}),
 	);
+}
+
+export function filterTableRowsByTypedValue(
+	rows: TableRow[],
+	columns: TableColumn[],
+	filter: TypedRowFilter | null,
+): TableRow[] {
+	if (!filter) return rows;
+	const column = columns.find((candidate) => candidate.id === filter.columnId);
+	if (!column || column.type === "TEXT") return rows;
+
+	return rows.filter((row) => {
+		const value = row.values[column.id];
+		if (column.type === "NUMBER") {
+			return typeof value === "number" && value === filter.value;
+		}
+		if (column.type === "DATE") {
+			return typeof value === "string" && value === filter.value;
+		}
+		return typeof value === "boolean" && value === filter.value;
+	});
 }

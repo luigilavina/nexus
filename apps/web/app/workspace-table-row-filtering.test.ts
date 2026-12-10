@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filterTableRows } from "./workspace-table-row-filtering.ts";
+import {
+	filterTableRows,
+	filterTableRowsByTypedValue,
+} from "./workspace-table-row-filtering.ts";
 import {
 	sortTableRows,
 	type TableColumn,
@@ -11,6 +14,8 @@ const columns: TableColumn[] = [
 	{ id: "name", name: "Name", type: "TEXT" },
 	{ id: "notes", name: "Notes", type: "TEXT" },
 	{ id: "amount", name: "Amount", type: "NUMBER" },
+	{ id: "date", name: "Date", type: "DATE" },
+	{ id: "active", name: "Active", type: "BOOLEAN" },
 ];
 
 function row(id: string, values: TableRow["values"]): TableRow {
@@ -66,5 +71,73 @@ test("preserves input order and composes with the active sort", () => {
 			direction: "ascending",
 		}).map(({ id }) => id),
 		["earlier", "later"],
+	);
+});
+
+test("filters numeric columns by exact number and excludes missing values", () => {
+	const rows = [
+		row("match", { amount: 4 }),
+		row("different", { amount: 5 }),
+		row("missing", {}),
+	];
+
+	assert.deepEqual(
+		filterTableRowsByTypedValue(rows, columns, {
+			columnId: "amount",
+			value: 4,
+		}).map(({ id }) => id),
+		["match"],
+	);
+});
+
+test("filters date and boolean columns by exact typed values", () => {
+	const rows = [
+		row("match", { date: "2026-01-01", active: true }),
+		row("different-date", { date: "2026-01-02", active: false }),
+		row("missing", {}),
+	];
+
+	assert.deepEqual(
+		filterTableRowsByTypedValue(rows, columns, {
+			columnId: "date",
+			value: "2026-01-01",
+		}).map(({ id }) => id),
+		["match"],
+	);
+	assert.deepEqual(
+		filterTableRowsByTypedValue(rows, columns, {
+			columnId: "active",
+			value: false,
+		}).map(({ id }) => id),
+		["different-date"],
+	);
+	assert.deepEqual(
+		filterTableRowsByTypedValue(rows, columns, {
+			columnId: "active",
+			value: true,
+		}).map(({ id }) => id),
+		["match"],
+	);
+});
+
+test("combines typed filtering with text search and sorting", () => {
+	const rows = [
+		row("target-high", { name: "Target A", amount: 2, active: true }),
+		row("target-low", { name: "Target B", amount: 1, active: true }),
+		row("target-inactive", { name: "Target C", amount: 0, active: false }),
+		row("other", { name: "Other", amount: 0, active: true }),
+	];
+	const textFiltered = filterTableRows(rows, columns, "target");
+	const typedFiltered = filterTableRowsByTypedValue(textFiltered, columns, {
+		columnId: "active",
+		value: true,
+	});
+
+	assert.deepEqual(
+		sortTableRows(typedFiltered, columns, {
+			columnId: "amount",
+			direction: "ascending",
+		}).map(({ id }) => id),
+		["target-low", "target-high"],
 	);
 });
