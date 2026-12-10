@@ -8,8 +8,8 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { RequestOriginGuard } from "../auth/session-security";
 import { SessionGuard } from "../auth/session.guard";
+import { RequestOriginGuard } from "../auth/session-security";
 import { WorkspaceService } from "./workspace.service";
 
 interface AuthenticatedRequest {
@@ -33,6 +33,12 @@ export class WorkspacesController {
   @UseGuards(SessionGuard)
   list(@Req() request: AuthenticatedRequest) {
     return this.workspaceService.list(request.user.id);
+  }
+
+  @Get(":id/analytics/tasks")
+  @UseGuards(SessionGuard)
+  taskAnalytics(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
+    return this.workspaceService.taskAnalytics(id, request.user.id);
   }
 
   @Get(":id")
