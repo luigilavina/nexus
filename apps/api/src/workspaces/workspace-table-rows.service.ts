@@ -76,6 +76,73 @@ export class WorkspaceTableRowsService {
     });
   }
 
+  async update(
+    workspaceId: string,
+    tableId: string,
+    rowId: string,
+    input: unknown,
+    userId: string,
+  ) {
+    const rowInput = this.parseInput(input);
+    this.assertId(workspaceId);
+    this.assertId(tableId);
+    this.assertId(rowId);
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      const columns = await this.requireTableColumns(
+        transaction,
+        workspaceId,
+        tableId,
+        userId,
+      );
+      this.validateValues(rowInput.values, columns);
+
+      const row = await transaction.tableRow.findFirst({
+        where: { id: rowId, tableId },
+        select: { id: true },
+      });
+      if (!row) {
+        throw new NotFoundException("Workspace table row not found.");
+      }
+
+      return transaction.tableRow.update({
+        where: { id: rowId },
+        data: { values: rowInput.values },
+        select: {
+          id: true,
+          tableId: true,
+          values: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+    });
+  }
+
+  async delete(
+    workspaceId: string,
+    tableId: string,
+    rowId: string,
+    userId: string,
+  ): Promise<void> {
+    this.assertId(workspaceId);
+    this.assertId(tableId);
+    this.assertId(rowId);
+
+    await this.prisma.client.$transaction(async (transaction) => {
+      await this.requireTableColumns(transaction, workspaceId, tableId, userId);
+      const row = await transaction.tableRow.findFirst({
+        where: { id: rowId, tableId },
+        select: { id: true },
+      });
+      if (!row) {
+        throw new NotFoundException("Workspace table row not found.");
+      }
+
+      await transaction.tableRow.delete({ where: { id: rowId } });
+    });
+  }
+
   private async requireTableColumns(
     transaction: Prisma.TransactionClient,
     workspaceId: string,
