@@ -43,6 +43,57 @@ export class ProjectsService {
     });
   }
 
+  async getById(workspaceId: string, projectId: string, userId: string) {
+    this.assertUuid(workspaceId);
+    this.assertUuid(projectId, "Project");
+
+    const project = await this.prisma.client.project.findFirst({
+      where: {
+        id: projectId,
+        workspaceId,
+        workspace: { memberships: { some: { userId } } },
+      },
+      select: { id: true, workspaceId: true, name: true, createdAt: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException("Project not found.");
+    }
+
+    return project;
+  }
+
+  async update(
+    workspaceId: string,
+    projectId: string,
+    input: unknown,
+    userId: string,
+  ) {
+    const projectInput = this.parseInput(input);
+    this.assertUuid(workspaceId);
+    this.assertUuid(projectId, "Project");
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      const updated = await transaction.project.updateMany({
+        where: {
+          id: projectId,
+          workspaceId,
+          workspace: { is: { memberships: { some: { userId } } } },
+        },
+        data: { name: projectInput.name },
+      });
+
+      if (updated.count !== 1) {
+        throw new NotFoundException("Project not found.");
+      }
+
+      return transaction.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: { id: true, workspaceId: true, name: true, createdAt: true },
+      });
+    });
+  }
+
   private async requireMembership(
     transaction: Prisma.TransactionClient,
     workspaceId: string,
@@ -79,13 +130,13 @@ export class ProjectsService {
     return { name };
   }
 
-  private assertUuid(value: string): void {
+  private assertUuid(value: string, resource = "Workspace"): void {
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value,
       )
     ) {
-      throw new NotFoundException("Workspace not found.");
+      throw new NotFoundException(`${resource} not found.`);
     }
   }
 }

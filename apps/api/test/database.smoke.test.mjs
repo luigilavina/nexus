@@ -364,6 +364,52 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(invalidProject.status, 400);
 
+  const unauthenticatedProjectRead = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedProjectRead.status, 401);
+
+  const projectDetailResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(projectDetailResponse.status, 200);
+  assert.equal((await projectDetailResponse.json()).name, "First project");
+
+  const updateResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "PATCH",
+      body: { name: "  Updated project  " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(updateResponse.status, 200);
+  assert.equal((await updateResponse.json()).name, "Updated project");
+
+  const invalidUpdate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "PATCH",
+      body: { name: " " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(invalidUpdate.status, 400);
+
+  const unauthenticatedProjectUpdate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "PATCH",
+      body: { name: "Unauthorized update" },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedProjectUpdate.status, 401);
+
   const ownerProjectsResponse = await request(
     `/workspaces/${workspace.id}/projects`,
     { method: "GET", cookie: ownerCookie },
@@ -376,7 +422,7 @@ test("registration, authentication, and private workspace authorization are enfo
       workspaceId,
       name,
     })),
-    [{ id: project.id, workspaceId: workspace.id, name: "First project" }],
+    [{ id: project.id, workspaceId: workspace.id, name: "Updated project" }],
   );
 
   const nonMemberProjectList = await request(
@@ -384,6 +430,12 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: otherCookie },
   );
   assert.equal(nonMemberProjectList.status, 404);
+
+  const nonMemberProjectRead = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(nonMemberProjectRead.status, 404);
 
   const nonMemberProjectCreate = await request(
     `/workspaces/${workspace.id}/projects`,
@@ -395,6 +447,17 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(nonMemberProjectCreate.status, 404);
+
+  const nonMemberProjectUpdate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "PATCH",
+      body: { name: "Unauthorized update" },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(nonMemberProjectUpdate.status, 404);
 
   const otherWorkspaceResponse = await request("/workspaces", {
     method: "POST",
@@ -419,6 +482,23 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: ownerCookie },
   );
   assert.equal(ownerReadOtherWorkspace.status, 404);
+
+  const wrongWorkspaceRead = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(wrongWorkspaceRead.status, 404);
+
+  const wrongWorkspaceUpdate = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}`,
+    {
+      method: "PATCH",
+      body: { name: "Moved project" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongWorkspaceUpdate.status, 404);
 
   const logout = await request("/auth/logout", {
     method: "POST",

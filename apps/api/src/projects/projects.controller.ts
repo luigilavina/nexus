@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Inject,
+  Patch,
   Param,
   Post,
   Req,
@@ -39,5 +40,35 @@ export class ProjectsController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.projectsService.list(workspaceId, request.user.id);
+  }
+
+  @Get(":projectId")
+  @UseGuards(SessionGuard)
+  getById(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.projectsService.getById(
+      workspaceId,
+      projectId,
+      request.user.id,
+    );
+  }
+
+  @Patch(":projectId")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  update(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.projectsService.update(
+      workspaceId,
+      projectId,
+      input,
+      request.user.id,
+    );
   }
 }
