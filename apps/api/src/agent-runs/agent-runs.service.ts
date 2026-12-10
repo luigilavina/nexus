@@ -32,6 +32,24 @@ type AgentActionInput =
   | { actionType: "TASK_DUE_DATE_SET"; taskId: string; dueDate: Date }
   | { actionType: "TASK_DUE_DATE_CLEAR"; taskId: string };
 
+type StoredAgentAction = {
+  actionType: AgentActionInput["actionType"];
+  resourceId: string;
+  taskStatus: TaskStatus | null;
+  taskPriority: TaskPriority | null;
+  dueDate: Date | null;
+};
+
+class AgentActionExecutionError extends Error {
+  constructor(
+    readonly action: StoredAgentAction | null,
+    readonly outcomeCode: "VALIDATION_FAILED" | "FAILED" = "VALIDATION_FAILED",
+    readonly expired = false,
+  ) {
+    super("Approved agent action could not be applied.");
+  }
+}
+
 const AGENT_RUN_SELECT = {
   id: true,
   workspaceId: true,
@@ -156,47 +174,86 @@ export class AgentRunsService {
     this.assertUuid(workspaceId, "Workspace");
     this.assertUuid(runId, "Agent proposal");
 
-    const result = await this.prisma.client.$transaction(
-      async (transaction) => {
-        await this.requireMembership(transaction, workspaceId, userId);
+    let executionAttempted = false;
+    let failedAction: StoredAgentAction | null = null;
+    try {
+      const result = await this.prisma.client.$transaction(
+        async (transaction) => {
+          await this.requireMembership(transaction, workspaceId, userId);
 
-        const agentRun = await transaction.agentRun.findFirst({
-          where: { id: runId, workspaceId },
-          select: {
-            id: true,
-            workspaceId: true,
-            state: true,
-            proposalVersion: true,
-            expiresAt: true,
-          },
-        });
+          const agentRun = await transaction.agentRun.findFirst({
+            where: { id: runId, workspaceId },
+            select: {
+              id: true,
+              workspaceId: true,
+              state: true,
+              proposalVersion: true,
+              expiresAt: true,
+              actions: AGENT_RUN_SELECT.actions,
+            },
+          });
 
-        if (!agentRun) {
-          throw new NotFoundException("Agent proposal not found.");
-        }
-        if (agentRun.state !== "PENDING_APPROVAL") {
-          throw new ConflictException(
-            "Agent proposal is no longer pending approval.",
-          );
-        }
-        if (agentRun.proposalVersion !== proposalVersion) {
-          throw new ConflictException("Agent proposal version has changed.");
-        }
+          if (!agentRun) {
+            throw new NotFoundException("Agent proposal not found.");
+          }
+          if (agentRun.state !== "PENDING_APPROVAL") {
+            throw new ConflictException(
+              "Agent proposal is no longer pending approval.",
+            );
+          }
+          if (agentRun.proposalVersion !== proposalVersion) {
+            throw new ConflictException("Agent proposal version has changed.");
+          }
 
-        const now = new Date();
-        if (agentRun.expiresAt <= now) {
-          const expired = await transaction.agentRun.updateMany({
+          const now = new Date();
+          if (agentRun.expiresAt <= now) {
+            const expired = await transaction.agentRun.updateMany({
+              where: {
+                id: runId,
+                workspaceId,
+                state: "PENDING_APPROVAL",
+                proposalVersion: agentRun.proposalVersion,
+                expiresAt: { lte: now },
+              },
+              data: { state: "EXPIRED", updatedAt: now },
+            });
+
+            if (expired.count !== 1) {
+              throw new ConflictException(
+                "Agent proposal is no longer pending approval.",
+              );
+            }
+
+            await transaction.agentAuditEvent.create({
+              data: {
+                workspaceId,
+                agentRunId: runId,
+                proposalVersion: agentRun.proposalVersion,
+                actorType: "SYSTEM",
+                eventType: "APPROVAL_EXPIRED",
+                outcomeCode: "EXPIRED",
+                occurredAt: now,
+              },
+            });
+
+            return { expired: true as const };
+          }
+
+          const approved = await transaction.agentRun.updateMany({
             where: {
               id: runId,
               workspaceId,
               state: "PENDING_APPROVAL",
-              proposalVersion: agentRun.proposalVersion,
-              expiresAt: { lte: now },
+              proposalVersion,
+              expiresAt: { gt: now },
             },
-            data: { state: "EXPIRED", updatedAt: now },
+            data: {
+              state: decision === "APPROVE" ? "APPROVED" : "REJECTED",
+              updatedAt: now,
+            },
           });
 
-          if (expired.count !== 1) {
+          if (approved.count !== 1) {
             throw new ConflictException(
               "Agent proposal is no longer pending approval.",
             );
@@ -206,67 +263,321 @@ export class AgentRunsService {
             data: {
               workspaceId,
               agentRunId: runId,
-              proposalVersion: agentRun.proposalVersion,
-              actorType: "SYSTEM",
-              eventType: "APPROVAL_EXPIRED",
-              outcomeCode: "EXPIRED",
+              proposalVersion,
+              actorType: "USER",
+              actorUserId: userId,
+              eventType:
+                decision === "APPROVE"
+                  ? "APPROVAL_GRANTED"
+                  : "APPROVAL_REJECTED",
+              outcomeCode: decision === "APPROVE" ? "ACCEPTED" : "REJECTED",
               occurredAt: now,
             },
           });
 
-          return { expired: true as const };
+          if (decision === "REJECT") {
+            return {
+              expired: false as const,
+              response: {
+                id: agentRun.id,
+                workspaceId: agentRun.workspaceId,
+                state: "REJECTED" as const,
+                proposalVersion,
+                expiresAt: agentRun.expiresAt.toISOString(),
+              },
+            };
+          }
+
+          const executingAt = new Date();
+          const executing = await transaction.agentRun.updateMany({
+            where: {
+              id: runId,
+              workspaceId,
+              state: "APPROVED",
+              proposalVersion,
+              expiresAt: { gt: executingAt },
+            },
+            data: { state: "EXECUTING", updatedAt: executingAt },
+          });
+          if (executing.count !== 1) {
+            throw new AgentActionExecutionError(agentRun.actions[0] ?? null);
+          }
+          executionAttempted = true;
+          failedAction = agentRun.actions[0] ?? null;
+
+          await transaction.agentAuditEvent.create({
+            data: {
+              workspaceId,
+              agentRunId: runId,
+              proposalVersion,
+              actorType: "USER",
+              actorUserId: userId,
+              eventType: "EXECUTION_STARTED",
+              outcomeCode: "ACCEPTED",
+              occurredAt: executingAt,
+            },
+          });
+
+          if (agentRun.actions.length === 0) {
+            throw new AgentActionExecutionError(null);
+          }
+
+          for (const action of agentRun.actions) {
+            failedAction = action;
+            const actionAt = new Date();
+            const current = await transaction.agentRun.updateMany({
+              where: {
+                id: runId,
+                workspaceId,
+                state: "EXECUTING",
+                proposalVersion,
+                expiresAt: { gt: actionAt },
+              },
+              data: { updatedAt: actionAt },
+            });
+            if (current.count !== 1) {
+              throw new AgentActionExecutionError(
+                action,
+                "VALIDATION_FAILED",
+                true,
+              );
+            }
+
+            try {
+              await this.requireMembership(transaction, workspaceId, userId);
+            } catch (error) {
+              if (error instanceof NotFoundException) {
+                throw new AgentActionExecutionError(action);
+              }
+              throw error;
+            }
+
+            const taskUpdate = this.getTaskUpdate(action);
+            if (!taskUpdate) {
+              throw new AgentActionExecutionError(action);
+            }
+
+            const taskChanged = await transaction.task.updateMany({
+              where: {
+                id: action.resourceId,
+                project: { is: { workspaceId } },
+              },
+              data: taskUpdate,
+            });
+            if (taskChanged.count !== 1) {
+              throw new AgentActionExecutionError(action);
+            }
+
+            await transaction.agentAuditEvent.create({
+              data: {
+                workspaceId,
+                agentRunId: runId,
+                proposalVersion,
+                actorType: "USER",
+                actorUserId: userId,
+                eventType: "ACTION_APPLIED",
+                actionType: action.actionType,
+                resourceType: "TASK",
+                resourceId: action.resourceId,
+                outcomeCode: "APPLIED",
+                occurredAt: actionAt,
+              },
+            });
+          }
+
+          const appliedAt = new Date();
+          const applied = await transaction.agentRun.updateMany({
+            where: {
+              id: runId,
+              workspaceId,
+              state: "EXECUTING",
+              proposalVersion,
+              expiresAt: { gt: appliedAt },
+            },
+            data: { state: "APPLIED", updatedAt: appliedAt },
+          });
+          if (applied.count !== 1) {
+            throw new AgentActionExecutionError(
+              agentRun.actions.at(-1) ?? agentRun.actions[0] ?? null,
+              "VALIDATION_FAILED",
+              true,
+            );
+          }
+
+          return {
+            expired: false as const,
+            response: {
+              id: agentRun.id,
+              workspaceId: agentRun.workspaceId,
+              state: "APPLIED" as const,
+              proposalVersion,
+              expiresAt: agentRun.expiresAt.toISOString(),
+            },
+          };
+        },
+        { isolationLevel: "Serializable" },
+      );
+
+      executionAttempted = false;
+      failedAction = null;
+
+      if (result.expired) {
+        throw new ConflictException("Agent proposal has expired.");
+      }
+
+      return result.response;
+    } catch (error) {
+      if (error instanceof AgentActionExecutionError) {
+        await this.recordActionExecutionFailure(
+          workspaceId,
+          runId,
+          proposalVersion,
+          userId,
+          error,
+        );
+        throw new ConflictException("Agent proposal could not be applied.");
+      }
+
+      if (executionAttempted) {
+        await this.recordActionExecutionFailure(
+          workspaceId,
+          runId,
+          proposalVersion,
+          userId,
+          new AgentActionExecutionError(failedAction, "FAILED"),
+        );
+        throw new ConflictException("Agent proposal could not be applied.");
+      }
+
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P2034"
+      ) {
+        throw new ConflictException(
+          "Agent proposal is no longer pending approval.",
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  private getTaskUpdate(
+    action: StoredAgentAction,
+  ): Prisma.TaskUpdateManyMutationInput | null {
+    switch (action.actionType) {
+      case "TASK_STATUS_UPDATE":
+        return action.taskStatus ? { status: action.taskStatus } : null;
+      case "TASK_PRIORITY_UPDATE":
+        return action.taskPriority ? { priority: action.taskPriority } : null;
+      case "TASK_DUE_DATE_SET":
+        return action.dueDate ? { dueDate: action.dueDate } : null;
+      case "TASK_DUE_DATE_CLEAR":
+        return { dueDate: null };
+      default:
+        return null;
+    }
+  }
+
+  private async recordActionExecutionFailure(
+    workspaceId: string,
+    runId: string,
+    proposalVersion: number,
+    userId: string,
+    failure: AgentActionExecutionError,
+  ): Promise<void> {
+    await this.prisma.client.$transaction(
+      async (transaction) => {
+        const now = new Date();
+        const run = await transaction.agentRun.findFirst({
+          where: {
+            id: runId,
+            workspaceId,
+            state: "PENDING_APPROVAL",
+            proposalVersion,
+          },
+          select: { id: true, expiresAt: true },
+        });
+        if (!run) {
+          throw new ConflictException(
+            "Agent proposal is no longer pending approval.",
+          );
         }
 
-        const state = decision === "APPROVE" ? "APPROVED" : "REJECTED";
+        const expired = failure.expired || run.expiresAt <= now;
         const changed = await transaction.agentRun.updateMany({
           where: {
             id: runId,
             workspaceId,
             state: "PENDING_APPROVAL",
             proposalVersion,
-            expiresAt: { gt: now },
           },
-          data: { state, updatedAt: now },
+          data: {
+            state: expired ? "EXPIRED" : "FAILED",
+            updatedAt: now,
+          },
         });
-
         if (changed.count !== 1) {
           throw new ConflictException(
             "Agent proposal is no longer pending approval.",
           );
         }
 
-        await transaction.agentAuditEvent.create({
-          data: {
-            workspaceId,
-            agentRunId: runId,
-            proposalVersion,
-            actorType: "USER",
-            actorUserId: userId,
-            eventType:
-              decision === "APPROVE" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
-            outcomeCode: decision === "APPROVE" ? "ACCEPTED" : "REJECTED",
-            occurredAt: now,
-          },
+        await transaction.agentAuditEvent.createMany({
+          data: [
+            {
+              workspaceId,
+              agentRunId: runId,
+              proposalVersion,
+              actorType: "USER",
+              actorUserId: userId,
+              eventType: "APPROVAL_GRANTED",
+              outcomeCode: "ACCEPTED",
+              occurredAt: now,
+            },
+            {
+              workspaceId,
+              agentRunId: runId,
+              proposalVersion,
+              actorType: "USER",
+              actorUserId: userId,
+              eventType: "EXECUTION_STARTED",
+              outcomeCode: "ACCEPTED",
+              occurredAt: now,
+            },
+            {
+              workspaceId,
+              agentRunId: runId,
+              proposalVersion,
+              actorType: "USER",
+              actorUserId: userId,
+              eventType: "ACTION_FAILED",
+              actionType: failure.action?.actionType,
+              resourceType: failure.action ? "TASK" : undefined,
+              resourceId: failure.action?.resourceId,
+              outcomeCode: failure.expired ? "EXPIRED" : failure.outcomeCode,
+              occurredAt: now,
+            },
+            ...(expired
+              ? [
+                  {
+                    workspaceId,
+                    agentRunId: runId,
+                    proposalVersion,
+                    actorType: "SYSTEM" as const,
+                    eventType: "APPROVAL_EXPIRED" as const,
+                    outcomeCode: "EXPIRED" as const,
+                    occurredAt: now,
+                  },
+                ]
+              : []),
+          ],
         });
-
-        return {
-          expired: false as const,
-          response: {
-            id: agentRun.id,
-            workspaceId: agentRun.workspaceId,
-            state,
-            proposalVersion,
-            expiresAt: agentRun.expiresAt.toISOString(),
-          },
-        };
       },
+      { isolationLevel: "Serializable" },
     );
-
-    if (result.expired) {
-      throw new ConflictException("Agent proposal has expired.");
-    }
-
-    return result.response;
   }
 
   private async requireMembership(
