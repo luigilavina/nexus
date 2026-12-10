@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Patch,
   Param,
@@ -79,6 +82,23 @@ export class TasksController {
       projectId,
       taskId,
       input,
+      request.user.id,
+    );
+  }
+
+  @Delete(":taskId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  delete(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Param("taskId") taskId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.tasksService.delete(
+      workspaceId,
+      projectId,
+      taskId,
       request.user.id,
     );
   }

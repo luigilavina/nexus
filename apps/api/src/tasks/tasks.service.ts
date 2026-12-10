@@ -161,6 +161,31 @@ export class TasksService {
     });
   }
 
+  async delete(
+    workspaceId: string,
+    projectId: string,
+    taskId: string,
+    userId: string,
+  ): Promise<void> {
+    this.assertTaskRouteIds(workspaceId, projectId, taskId);
+
+    await this.prisma.client.$transaction(async (transaction) => {
+      const project = await this.findAccessibleProject(
+        transaction,
+        workspaceId,
+        projectId,
+        userId,
+      );
+      const deleted = await transaction.task.deleteMany({
+        where: { id: taskId, projectId: project.id },
+      });
+
+      if (deleted.count === 0) {
+        throw new NotFoundException("Task not found.");
+      }
+    });
+  }
+
   private async findAccessibleProject(
     transaction: Prisma.TransactionClient,
     workspaceId: string,

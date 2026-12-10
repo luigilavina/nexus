@@ -595,6 +595,40 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(finalTask.status, "DONE");
   assert.equal(finalTask.priority, "HIGH");
 
+  const disposableTaskResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      body: { title: "Task to delete" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(disposableTaskResponse.status, 201);
+  const disposableTask = await disposableTaskResponse.json();
+  const disposableTaskPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${disposableTask.id}`;
+
+  const unauthenticatedTaskDelete = await request(disposableTaskPath, {
+    method: "DELETE",
+  });
+  assert.equal(unauthenticatedTaskDelete.status, 401);
+
+  const nonMemberTaskDelete = await request(disposableTaskPath, {
+    method: "DELETE",
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberTaskDelete.status, 404);
+
+  const wrongProjectTaskDelete = await request(
+    `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${disposableTask.id}`,
+    {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongProjectTaskDelete.status, 404);
+
   const nonMemberProjectList = await request(
     `/workspaces/${workspace.id}/projects`,
     { method: "GET", cookie: otherCookie },
@@ -713,6 +747,46 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(wrongWorkspaceTaskUpdate.status, 404);
+
+  const wrongWorkspaceTaskDelete = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}/tasks/${disposableTask.id}`,
+    {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongWorkspaceTaskDelete.status, 404);
+
+  const deleteTaskResponse = await request(disposableTaskPath, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(deleteTaskResponse.status, 204);
+  assert.equal(
+    await prisma.task.findUnique({ where: { id: disposableTask.id } }),
+    null,
+  );
+  const deletedTaskRead = await request(disposableTaskPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(deletedTaskRead.status, 404);
+  const deletedTaskList = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.deepEqual(
+    (await deletedTaskList.json()).map(({ id }) => id),
+    [task.id],
+  );
+  const repeatedTaskDelete = await request(disposableTaskPath, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(repeatedTaskDelete.status, 404);
 
   const ownerReadOtherTasks = await request(
     `/workspaces/${otherWorkspace.id}/projects/${otherProject.id}/tasks`,
