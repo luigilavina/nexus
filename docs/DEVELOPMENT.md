@@ -6,6 +6,8 @@ Use Node.js 24 LTS (24.15 or newer on the 24.x line) and npm for local developme
 
 From the repository root, install dependencies and start the Next.js development server.
 
+Copy `apps/web/.env.example` to `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL` to the API origin. This value is public configuration, not a secret.
+
 ```sh
 npm ci
 npm run dev --workspace @nexus/web
@@ -20,6 +22,8 @@ npm run lint --workspace @nexus/web
 npm run typecheck --workspace @nexus/web
 npm run build --workspace @nexus/web
 ```
+
+The web home page supports account registration, sign-in, session restoration, and sign-out through the API. Browser requests include credentials so the API can set and validate its HttpOnly session cookie; the web app never stores the session token in JavaScript storage. Registration creates an account but does not sign in or create a workspace. The workspace onboarding choice remains open.
 
 To serve the production build locally, run `npm run start --workspace @nexus/web` after the build succeeds.
 
