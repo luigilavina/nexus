@@ -977,9 +977,9 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(isolatedTaskAnalyticsResponse.status, 200);
   assert.deepEqual(await isolatedTaskAnalyticsResponse.json(), {
-    totalTasks: 3,
-    countsByStatus: { TODO: 1, IN_PROGRESS: 1, DONE: 1 },
-    completionRate: 33.3,
+    totalTasks: 4,
+    countsByStatus: { TODO: 2, IN_PROGRESS: 1, DONE: 1 },
+    completionRate: 25,
     overdueTasks: 1,
   });
   const ownerReadOtherWorkspace = await request(
