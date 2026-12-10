@@ -168,7 +168,7 @@ export default function WorkspaceShell({
 									aria-expanded="false"
 									aria-label={t("Show sidebar")}
 									title={t("Show sidebar")}
-									className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:grid"
+									className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:-ml-4 lg:grid xl:-ml-8"
 									onClick={() => setDesktopNavigationVisible(true)}
 									type="button"
 								>
