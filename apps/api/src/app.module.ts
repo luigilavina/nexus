@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AgentRunsModule } from "./agent-runs/agent-runs.module";
 import { AssistantModule } from "./assistant/assistant.module";
 import { AuthModule } from "./auth/auth.module";
 import { DatabaseModule } from "./database/database.module";
@@ -15,6 +16,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ProjectsModule,
     TasksModule,
     AssistantModule,
+    AgentRunsModule,
   ],
   controllers: [HealthController],
 })
