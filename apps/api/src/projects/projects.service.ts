@@ -94,6 +94,23 @@ export class ProjectsService {
     });
   }
 
+  async delete(workspaceId: string, projectId: string, userId: string) {
+    this.assertUuid(workspaceId);
+    this.assertUuid(projectId, "Project");
+
+    const deleted = await this.prisma.client.project.deleteMany({
+      where: {
+        id: projectId,
+        workspaceId,
+        workspace: { is: { memberships: { some: { userId } } } },
+      },
+    });
+
+    if (deleted.count !== 1) {
+      throw new NotFoundException("Project not found.");
+    }
+  }
+
   private async requireMembership(
     transaction: Prisma.TransactionClient,
     workspaceId: string,

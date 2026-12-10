@@ -500,6 +500,57 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(wrongWorkspaceUpdate.status, 404);
 
+  const unauthenticatedProjectDelete = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "DELETE",
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedProjectDelete.status, 401);
+
+  const nonMemberProjectDelete = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "DELETE",
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(nonMemberProjectDelete.status, 404);
+
+  const wrongWorkspaceDelete = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}`,
+    {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongWorkspaceDelete.status, 404);
+
+  const deleteProjectResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(deleteProjectResponse.status, 204);
+
+  const projectsAfterDelete = await request(
+    `/workspaces/${workspace.id}/projects`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.deepEqual(await projectsAfterDelete.json(), []);
+
+  const deletedProjectRead = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(deletedProjectRead.status, 404);
+
   const logout = await request("/auth/logout", {
     method: "POST",
     cookie: ownerCookie,
