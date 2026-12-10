@@ -190,6 +190,23 @@ export function parseFormulaExpression(expression: string): FormulaNode {
 	return new FormulaParser(tokenize(expression)).parse();
 }
 
+function collectReferences(node: FormulaNode, references: Set<string>): void {
+	if (node.kind === "reference") {
+		references.add(node.columnId);
+	} else if (node.kind === "negate") {
+		collectReferences(node.operand, references);
+	} else if (node.kind === "binary") {
+		collectReferences(node.left, references);
+		collectReferences(node.right, references);
+	}
+}
+
+export function getFormulaColumnReferences(expression: string): string[] {
+	const references = new Set<string>();
+	collectReferences(parseFormulaExpression(expression), references);
+	return [...references];
+}
+
 type EvaluationValue = number | null | FormulaErrorCode;
 
 function isFormulaError(value: EvaluationValue): value is FormulaErrorCode {

@@ -424,17 +424,140 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.ok(createdColumns.every(({ tableId }) => tableId === createdTable.id));
 
+  const formulaWithWrongType = await request(tableColumnsPath, {
+    body: { name: "Invalid formula", type: "TEXT", formula: "1 + 1" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaWithWrongType.status, 400);
+  const formulaWithInvalidSyntax = await request(tableColumnsPath, {
+    body: { name: "Invalid formula", type: "NUMBER", formula: "1 +" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaWithInvalidSyntax.status, 400);
+  const formulaWithTextReference = await request(tableColumnsPath, {
+    body: {
+      name: "Invalid formula",
+      type: "NUMBER",
+      formula: `@${createdColumns[0].id}`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaWithTextReference.status, 400);
+
+  const formulaColumnResponse = await request(tableColumnsPath, {
+    body: {
+      name: "Double estimate",
+      type: "NUMBER",
+      formula: `@${createdColumns[1].id} * 2`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaColumnResponse.status, 201);
+  const formulaColumn = await formulaColumnResponse.json();
+  assert.equal(formulaColumn.formula, `@${createdColumns[1].id} * 2`);
+
+  const formulaUpdateResponse = await request(
+    `${tableColumnsPath}/${formulaColumn.id}`,
+    {
+      method: "PATCH",
+      body: { formula: `@${createdColumns[1].id} + 1` },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(formulaUpdateResponse.status, 200);
+  const updatedFormulaColumn = await formulaUpdateResponse.json();
+  assert.equal(updatedFormulaColumn.formula, `@${createdColumns[1].id} + 1`);
+
+  const formulaSelfReference = await request(
+    `${tableColumnsPath}/${formulaColumn.id}`,
+    {
+      method: "PATCH",
+      body: { formula: `@${formulaColumn.id}` },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(formulaSelfReference.status, 400);
+
+  const formulaRowsPath = `${workspaceTablesPath}/${createdTable.id}/rows`;
+  const formulaRowCreate = await request(formulaRowsPath, {
+    body: { values: { [formulaColumn.id]: 42 } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaRowCreate.status, 400);
+  const formulaRowBulkCreate = await request(`${formulaRowsPath}/bulk`, {
+    body: { rows: [{ values: { [formulaColumn.id]: 42 } }] },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaRowBulkCreate.status, 400);
+  const formulaRowUpdate = await request(`${formulaRowsPath}/${randomUUID()}`, {
+    method: "PATCH",
+    body: { values: { [formulaColumn.id]: 42 } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaRowUpdate.status, 400);
+
+  const formulaReference = await request(tableColumnsPath, {
+    body: {
+      name: "Chained formula",
+      type: "NUMBER",
+      formula: `@${formulaColumn.id} + 1`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(formulaReference.status, 400);
+
+  const secondTableColumnsPath = `${workspaceTablesPath}/${secondTable.id}/columns`;
+  const secondTableNumberColumn = await request(secondTableColumnsPath, {
+    body: { name: "Other estimate", type: "NUMBER" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(secondTableNumberColumn.status, 201);
+  const otherTableColumn = await secondTableNumberColumn.json();
+  const crossTableFormula = await request(tableColumnsPath, {
+    body: {
+      name: "Cross-table formula",
+      type: "NUMBER",
+      formula: `@${otherTableColumn.id}`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(crossTableFormula.status, 400);
+
   const listedColumnsResponse = await request(tableColumnsPath, {
     method: "GET",
     cookie: ownerCookie,
   });
   assert.equal(listedColumnsResponse.status, 200);
-  const expectedColumnOrder = [...createdColumns].sort(
+  const expectedColumnOrder = [...createdColumns, updatedFormulaColumn].sort(
     (left, right) =>
       left.createdAt.localeCompare(right.createdAt) ||
       left.id.localeCompare(right.id),
   );
   assert.deepEqual(await listedColumnsResponse.json(), expectedColumnOrder);
+
+  const clearedFormulaResponse = await request(
+    `${tableColumnsPath}/${formulaColumn.id}`,
+    {
+      method: "PATCH",
+      body: { formula: null },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(clearedFormulaResponse.status, 200);
+  assert.equal((await clearedFormulaResponse.json()).formula, null);
 
   const mismatchedWorkspaceColumns = await request(
     `/workspaces/00000000-0000-4000-8000-000000000003/tables/${createdTable.id}/columns`,
@@ -839,6 +962,16 @@ test("registration, authentication, and private workspace authorization are enfo
     origin: "http://localhost:3000",
   });
   assert.equal(nonMemberColumnCreate.status, 404);
+  const nonMemberFormulaUpdate = await request(
+    `${tableColumnsPath}/${formulaColumn.id}`,
+    {
+      method: "PATCH",
+      body: { formula: null },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(nonMemberFormulaUpdate.status, 404);
   const nonMemberRows = await request(tableRowsPath, {
     method: "GET",
     cookie: otherCookie,

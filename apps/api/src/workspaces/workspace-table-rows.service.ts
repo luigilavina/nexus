@@ -14,6 +14,7 @@ type ColumnType = "TEXT" | "NUMBER" | "DATE" | "BOOLEAN";
 interface TableColumnDefinition {
   id: string;
   type: ColumnType;
+  formula: string | null;
 }
 
 interface TableRowInput {
@@ -203,7 +204,7 @@ export class WorkspaceTableRowsService {
     const table = await transaction.customTable.findFirst({
       where: { id: tableId, workspaceId },
       select: {
-        columns: { select: { id: true, type: true } },
+        columns: { select: { id: true, type: true, formula: true } },
       },
     });
 
@@ -274,7 +275,11 @@ export class WorkspaceTableRowsService {
 
     for (const [columnId, value] of Object.entries(values)) {
       const column = columnsById.get(columnId);
-      if (!column || !this.valueMatchesType(value, column.type)) {
+      if (
+        !column ||
+        column.formula !== null ||
+        !this.valueMatchesType(value, column.type)
+      ) {
         throw new BadRequestException("Invalid table row data.");
       }
     }

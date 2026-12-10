@@ -4,6 +4,7 @@ import {
   Get,
   Inject,
   Param,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -34,6 +35,24 @@ export class WorkspaceTableColumnsController {
     return this.columnsService.create(
       workspaceId,
       tableId,
+      input,
+      request.user.id,
+    );
+  }
+
+  @Patch(":columnId")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  updateFormula(
+    @Param("workspaceId") workspaceId: string,
+    @Param("tableId") tableId: string,
+    @Param("columnId") columnId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.columnsService.updateFormula(
+      workspaceId,
+      tableId,
+      columnId,
       input,
       request.user.id,
     );
