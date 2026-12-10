@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import ProjectTasks from "./project-tasks";
+import WorkspaceCustomTables from "./workspace-custom-tables";
 import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 
@@ -866,6 +867,13 @@ export default function Home() {
 										))}
 									</select>
 								</div>
+								{selectedWorkspaceId ? (
+									<WorkspaceCustomTables
+										key={selectedWorkspaceId}
+										onSessionExpired={handleSessionExpired}
+										workspaceId={selectedWorkspaceId}
+									/>
+								) : null}
 								{selectedWorkspaceId &&
 								(projectState.status === "ready" ||
 									projectState.status === "empty") ? (
