@@ -266,6 +266,19 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(unauthenticatedTableCreate.status, 401);
+  const unauthenticatedColumns = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/columns",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedColumns.status, 401);
+  const unauthenticatedColumnCreate = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/columns",
+    {
+      body: { name: "Title", type: "TEXT" },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedColumnCreate.status, 401);
 
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
@@ -338,6 +351,72 @@ test("registration, authentication, and private workspace authorization are enfo
       left.id.localeCompare(right.id),
   );
   assert.deepEqual(await listedTablesResponse.json(), expectedTableOrder);
+
+  const tableColumnsPath = `${workspaceTablesPath}/${createdTable.id}/columns`;
+  const invalidColumnName = await request(tableColumnsPath, {
+    body: { name: "   ", type: "TEXT" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidColumnName.status, 400);
+  const oversizedColumnName = await request(tableColumnsPath, {
+    body: { name: "C".repeat(101), type: "TEXT" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedColumnName.status, 400);
+  const unsupportedColumnType = await request(tableColumnsPath, {
+    body: { name: "Title", type: "FORMULA" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unsupportedColumnType.status, 400);
+  const extraColumnField = await request(tableColumnsPath, {
+    body: { name: "Title", type: "TEXT", position: 1 },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraColumnField.status, 400);
+
+  const createdColumns = [];
+  for (const [name, type] of [
+    ["  Title  ", "TEXT"],
+    ["Estimate", "NUMBER"],
+    ["Due date", "DATE"],
+    ["Completed", "BOOLEAN"],
+  ]) {
+    const response = await request(tableColumnsPath, {
+      body: { name, type },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    });
+    assert.equal(response.status, 201);
+    createdColumns.push(await response.json());
+  }
+  assert.equal(createdColumns[0].name, "Title");
+  assert.deepEqual(
+    createdColumns.map(({ type }) => type),
+    ["TEXT", "NUMBER", "DATE", "BOOLEAN"],
+  );
+  assert.ok(createdColumns.every(({ tableId }) => tableId === createdTable.id));
+
+  const listedColumnsResponse = await request(tableColumnsPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(listedColumnsResponse.status, 200);
+  const expectedColumnOrder = [...createdColumns].sort(
+    (left, right) =>
+      left.createdAt.localeCompare(right.createdAt) ||
+      left.id.localeCompare(right.id),
+  );
+  assert.deepEqual(await listedColumnsResponse.json(), expectedColumnOrder);
+
+  const mismatchedWorkspaceColumns = await request(
+    `/workspaces/00000000-0000-4000-8000-000000000003/tables/${createdTable.id}/columns`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(mismatchedWorkspaceColumns.status, 404);
 
   const unauthenticatedRead = await request(`/workspaces/${workspace.id}`, {
     method: "GET",
@@ -438,6 +517,17 @@ test("registration, authentication, and private workspace authorization are enfo
     origin: "http://localhost:3000",
   });
   assert.equal(nonMemberTableCreate.status, 404);
+  const nonMemberColumns = await request(tableColumnsPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberColumns.status, 404);
+  const nonMemberColumnCreate = await request(tableColumnsPath, {
+    body: { name: "Private", type: "TEXT" },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberColumnCreate.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
@@ -1363,6 +1453,14 @@ test("registration, authentication, and private workspace authorization are enfo
   const cascadeTable = await prisma.customTable.create({
     data: { workspaceId: cascadeWorkspace.id, name: "Temporary" },
   });
+  const cascadeColumn = await prisma.tableColumn.create({
+    data: { tableId: cascadeTable.id, name: "Temporary", type: "TEXT" },
+  });
+  await prisma.customTable.delete({ where: { id: cascadeTable.id } });
+  assert.equal(
+    await prisma.tableColumn.findUnique({ where: { id: cascadeColumn.id } }),
+    null,
+  );
   await prisma.workspace.delete({ where: { id: cascadeWorkspace.id } });
   assert.equal(
     await prisma.customTable.findUnique({ where: { id: cascadeTable.id } }),
