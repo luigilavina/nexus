@@ -175,3 +175,5 @@ Members can also filter rows by a case-insensitive substring across text columns
 For number, date, and boolean columns, members can apply one exact-value filter at a time. This filter combines with text search and sorting; clearing it preserves both.
 
 Members can export the currently visible rows to UTF-8 CSV, including the active filters and sort order. The export uses column names as headers, empty cells for missing values, lowercase boolean values, CSV quoting for commas, quotes, and line breaks, and a safe table-ID-based filename. Formula-like text is prefixed with an apostrophe for spreadsheet safety; numeric values such as negative numbers remain numeric.
+
+The API creates rows in batches at `POST /workspaces/:workspaceId/tables/:tableId/rows/bulk`. A request contains 1 to 100 row objects in a `rows` array; every row uses the same `{ values }` shape and column-type validation as single-row creation. The batch is atomic: an invalid row rejects the request without persisting any rows.

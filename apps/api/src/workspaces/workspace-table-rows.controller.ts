@@ -27,6 +27,22 @@ export class WorkspaceTableRowsController {
     private readonly rowsService: WorkspaceTableRowsService,
   ) {}
 
+  @Post("bulk")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  createBulk(
+    @Param("workspaceId") workspaceId: string,
+    @Param("tableId") tableId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.rowsService.createBulk(
+      workspaceId,
+      tableId,
+      input,
+      request.user.id,
+    );
+  }
+
   @Post()
   @UseGuards(SessionGuard, RequestOriginGuard)
   create(

@@ -20,6 +20,8 @@ interface TableRowInput {
   values: RowValues;
 }
 
+const MAX_BULK_ROWS = 100;
+
 @Injectable()
 export class WorkspaceTableRowsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -53,6 +55,46 @@ export class WorkspaceTableRowsService {
           updatedAt: true,
         },
       });
+    });
+  }
+
+  async createBulk(
+    workspaceId: string,
+    tableId: string,
+    input: unknown,
+    userId: string,
+  ) {
+    const rowInputs = this.parseBulkInput(input);
+    this.assertId(workspaceId);
+    this.assertId(tableId);
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      const columns = await this.requireTableColumns(
+        transaction,
+        workspaceId,
+        tableId,
+        userId,
+      );
+      for (const rowInput of rowInputs) {
+        this.validateValues(rowInput.values, columns);
+      }
+
+      const createdRows = [];
+      for (const rowInput of rowInputs) {
+        createdRows.push(
+          await transaction.tableRow.create({
+            data: { tableId, values: rowInput.values },
+            select: {
+              id: true,
+              tableId: true,
+              values: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+      }
+      return createdRows;
     });
   }
 
@@ -202,6 +244,26 @@ export class WorkspaceTableRowsService {
     }
 
     return { values };
+  }
+
+  private parseBulkInput(input: unknown): TableRowInput[] {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      throw new BadRequestException("Invalid table row batch.");
+    }
+
+    const fields = input as Record<string, unknown>;
+    if (
+      Object.keys(fields).some((field) => field !== "rows") ||
+      !Array.isArray(fields.rows) ||
+      fields.rows.length < 1 ||
+      fields.rows.length > MAX_BULK_ROWS
+    ) {
+      throw new BadRequestException(
+        `A table row batch must contain between 1 and ${MAX_BULK_ROWS} rows.`,
+      );
+    }
+
+    return fields.rows.map((row) => this.parseInput(row));
   }
 
   private validateValues(
