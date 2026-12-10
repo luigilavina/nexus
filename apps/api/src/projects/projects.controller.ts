@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Patch,
   Param,
@@ -68,6 +71,21 @@ export class ProjectsController {
       workspaceId,
       projectId,
       input,
+      request.user.id,
+    );
+  }
+
+  @Delete(":projectId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  delete(
+    @Param("workspaceId") workspaceId: string,
+    @Param("projectId") projectId: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    return this.projectsService.delete(
+      workspaceId,
+      projectId,
       request.user.id,
     );
   }
