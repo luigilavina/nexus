@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   Post,
@@ -41,5 +43,41 @@ export class AgentRunsController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.agentRunsService.getById(workspaceId, runId, request.user.id);
+  }
+
+  @Post(":runId/approve")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  approve(
+    @Param("workspaceId") workspaceId: string,
+    @Param("runId") runId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.agentRunsService.decide(
+      workspaceId,
+      runId,
+      input,
+      request.user.id,
+      "APPROVE",
+    );
+  }
+
+  @Post(":runId/reject")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  reject(
+    @Param("workspaceId") workspaceId: string,
+    @Param("runId") runId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.agentRunsService.decide(
+      workspaceId,
+      runId,
+      input,
+      request.user.id,
+      "REJECT",
+    );
   }
 }
