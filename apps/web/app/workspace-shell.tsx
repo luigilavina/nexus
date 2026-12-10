@@ -168,7 +168,7 @@ export default function WorkspaceShell({
 				<aside
 					id="workspace-sidebar"
 					aria-label={t("Main navigation")}
-					className={`fixed inset-y-0 right-0 z-50 flex w-[286px] flex-col border-l border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:sticky lg:z-auto lg:h-screen lg:translate-x-0 lg:shadow-none ${mobileNavigationOpen ? "translate-x-0" : "translate-x-full"}`}
+					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:sticky lg:order-first lg:z-auto lg:h-screen lg:translate-x-0 lg:shadow-none ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full"}`}
 				>
 					<div className="flex items-center justify-between px-2">
 						<div className="flex items-center gap-3">
