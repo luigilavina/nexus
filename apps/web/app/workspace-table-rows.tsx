@@ -33,6 +33,13 @@ import {
 	hasValidFormulaErrors,
 	isFormulaColumn,
 } from "./workspace-table-formula-display";
+import {
+	createNumericChartPoints,
+	getNumericBarLayout,
+	getNumericChartRange,
+	type NumericChartPoint,
+	type NumericChartRange,
+} from "./workspace-table-row-chart.ts";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -42,6 +49,104 @@ type Props = {
 	columns: TableColumn[];
 	onSessionExpired: () => void;
 };
+
+type NumericBarChartProps = {
+	columnName: string;
+	points: NumericChartPoint[];
+	range: NumericChartRange | null;
+};
+
+function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
+	const headingId = "workspace-table-chart-heading";
+	return (
+		<figure aria-labelledby={headingId} className="space-y-3 p-3">
+			<figcaption>
+				<h5 className="font-medium" id={headingId}>
+					{columnName} by row
+				</h5>
+				<p className="text-xs text-slate-400">
+					Bars share a scale from {range?.min ?? 0} to {range?.max ?? 0}, with
+					zero as the baseline. The table below provides the same data as text.
+				</p>
+			</figcaption>
+			{range === null ? (
+				<p className="text-sm text-slate-300" role="status">
+					No plottable numeric values in the visible rows.
+				</p>
+			) : null}
+			<div className="overflow-x-auto">
+				<table className="min-w-full text-left text-sm">
+					<caption className="sr-only">
+						Accessible values for the {columnName} horizontal bar chart
+					</caption>
+					<thead className="bg-slate-800 text-slate-200">
+						<tr>
+							<th className="px-3 py-2" scope="col">
+								Row
+							</th>
+							<th className="px-3 py-2" scope="col">
+								Value
+							</th>
+							<th className="px-3 py-2" scope="col">
+								Bar
+							</th>
+						</tr>
+					</thead>
+					<tbody className="divide-y divide-slate-700">
+						{points.map((point) => {
+							const layout =
+								range === null ? null : getNumericBarLayout(point.value, range);
+							return (
+								<tr key={point.id}>
+									<th className="px-3 py-2 font-normal" scope="row">
+										{point.label}
+									</th>
+									<td className="px-3 py-2">
+										{point.error
+											? `${point.error} (not plotted)`
+											: point.value === null
+												? "Blank (not plotted)"
+												: String(point.value)}
+									</td>
+									<td className="px-3 py-2">
+										<div
+											aria-hidden="true"
+											className="relative h-5 min-w-48 rounded bg-slate-800"
+										>
+											{range && layout ? (
+												<>
+													<span
+														className="absolute bottom-0 top-0 w-px bg-slate-300"
+														style={{ left: `${range.zeroPosition}%` }}
+													/>
+													{point.value === 0 ? (
+														<span
+															className="absolute top-1 h-3 w-2 -translate-x-1 rounded bg-slate-100"
+															style={{ left: `${range.zeroPosition}%` }}
+														/>
+													) : null}
+													{point.value !== null && point.value !== 0 ? (
+														<span
+															className={`absolute bottom-1 top-1 rounded ${point.value < 0 ? "bg-rose-400" : "bg-emerald-400"}`}
+															style={{
+																left: `${layout.left}%`,
+																width: `${layout.width}%`,
+															}}
+														/>
+													) : null}
+												</>
+											) : null}
+										</div>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
+		</figure>
+	);
+}
 
 const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
@@ -114,6 +219,11 @@ export default function WorkspaceTableRows({
 }: Props) {
 	const [rows, setRows] = useState<TableRow[]>([]);
 	const [status, setStatus] = useState<LoadStatus>("loading");
+	const [viewMode, setViewMode] = useState<"table" | "chart">("table");
+	const [chartColumnId, setChartColumnId] = useState(
+		() => columns.find((column) => column.type === "NUMBER")?.id ?? "",
+	);
+	const [chartLabelColumnId, setChartLabelColumnId] = useState("");
 	const [inputValues, setInputValues] = useState<
 		Record<string, string | boolean>
 	>({});
@@ -194,6 +304,21 @@ export default function WorkspaceTableRows({
 		};
 	}, [loadRows]);
 
+	useEffect(() => {
+		const numericColumns = columns.filter((column) => column.type === "NUMBER");
+		if (!numericColumns.some((column) => column.id === chartColumnId)) {
+			setChartColumnId(numericColumns[0]?.id ?? "");
+		}
+		if (
+			chartLabelColumnId &&
+			!columns.some(
+				(column) => column.id === chartLabelColumnId && column.type === "TEXT",
+			)
+		) {
+			setChartLabelColumnId("");
+		}
+	}, [chartColumnId, chartLabelColumnId, columns]);
+
 	const filteredRows = filterTableRows(rows, columns, searchQuery);
 	const typedFilteredRows = filterTableRowsByTypedValue(
 		filteredRows,
@@ -205,6 +330,20 @@ export default function WorkspaceTableRows({
 		(column) => column.id === typedFilterColumnId,
 	);
 	const typedFilterColumns = columns.filter((column) => column.type !== "TEXT");
+	const numericChartColumns = columns.filter(
+		(column) => column.type === "NUMBER",
+	);
+	const textLabelColumns = columns.filter((column) => column.type === "TEXT");
+	const chartColumn = numericChartColumns.find(
+		(column) => column.id === chartColumnId,
+	);
+	const chartLabelColumn = textLabelColumns.find(
+		(column) => column.id === chartLabelColumnId,
+	);
+	const chartPoints = chartColumn
+		? createNumericChartPoints(displayedRows, chartColumn, chartLabelColumn)
+		: [];
+	const chartRange = getNumericChartRange(chartPoints);
 	const hasActiveFilter =
 		searchQuery.trim() !== "" || activeTypedFilter !== null;
 
@@ -766,6 +905,75 @@ export default function WorkspaceTableRows({
 							) : null}
 						</div>
 					) : null}
+					{numericChartColumns.length > 0 ? (
+						<div className="grid gap-3 sm:grid-cols-3 sm:items-end">
+							<div className="space-y-1">
+								<label className="text-sm font-medium" htmlFor="table-row-view">
+									View rows as
+								</label>
+								<select
+									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+									id="table-row-view"
+									onChange={(event) =>
+										setViewMode(event.target.value as "table" | "chart")
+									}
+									value={viewMode}
+								>
+									<option value="table">Table</option>
+									<option value="chart">Bar chart</option>
+								</select>
+							</div>
+							{viewMode === "chart" ? (
+								<>
+									<div className="space-y-1">
+										<label
+											className="text-sm font-medium"
+											htmlFor="table-chart-numeric-column"
+										>
+											Numeric column
+										</label>
+										<select
+											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+											id="table-chart-numeric-column"
+											onChange={(event) => setChartColumnId(event.target.value)}
+											value={chartColumnId}
+										>
+											{numericChartColumns.map((column) => (
+												<option key={column.id} value={column.id}>
+													{column.name}
+												</option>
+											))}
+										</select>
+									</div>
+									{textLabelColumns.length > 0 ? (
+										<div className="space-y-1">
+											<label
+												className="text-sm font-medium"
+												htmlFor="table-chart-label-column"
+											>
+												Row labels
+											</label>
+											<select
+												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												id="table-chart-label-column"
+												onChange={(event) =>
+													setChartLabelColumnId(event.target.value)
+												}
+												value={chartLabelColumnId}
+											>
+												<option value="">Row order</option>
+												{textLabelColumns.map((column) => (
+													<option key={column.id} value={column.id}>
+														{column.name}
+													</option>
+												))}
+											</select>
+										</div>
+									) : null}
+								</>
+							) : null}
+						</div>
+					) : null}
 					{hasActiveFilter && typedFilteredRows.length === 0 ? (
 						<p
 							className="rounded-lg border border-slate-700 px-3 py-4 text-sm text-slate-300"
@@ -795,6 +1003,7 @@ export default function WorkspaceTableRows({
 								</div>
 							) : null}
 							<table
+								hidden={viewMode === "chart"}
 								className="min-w-full text-left text-sm"
 								id="workspace-table-rows"
 							>
@@ -894,6 +1103,19 @@ export default function WorkspaceTableRows({
 									))}
 								</tbody>
 							</table>
+							{viewMode === "chart" ? (
+								chartColumn ? (
+									<NumericBarChart
+										columnName={chartColumn.name}
+										points={chartPoints}
+										range={chartRange}
+									/>
+								) : (
+									<p className="p-3 text-sm text-slate-300" role="status">
+										Choose a numeric column to display a chart.
+									</p>
+								)
+							) : null}
 						</div>
 					)}
 				</div>
