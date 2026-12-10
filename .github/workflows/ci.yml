@@ -56,6 +56,9 @@ jobs:
       - name: Build web
         run: npm run build --workspace @nexus/web
 
+      - name: Test workspace shell in Chrome
+        run: npm run test:browser --workspace @nexus/web
+
       - name: Lint API
         run: npm run lint --workspace @nexus/api
 

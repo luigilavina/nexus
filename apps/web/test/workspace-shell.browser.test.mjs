@@ -1,0 +1,500 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+const repositoryRoot = resolve(import.meta.dirname, "../../..");
+const webPort = 3000;
+const apiPort = 3001;
+const driverPort = 9515;
+const webOrigin = `http://localhost:${webPort}`;
+const driverOrigin = `http://127.0.0.1:${driverPort}`;
+const workspaceId = "00000000-0000-4000-8000-000000000002";
+const userId = "00000000-0000-4000-8000-000000000001";
+
+function getChromeDriverPath() {
+	const binaryName =
+		process.platform === "win32" ? "chromedriver.exe" : "chromedriver";
+	const candidates = [
+		process.env.CHROMEDRIVER_PATH,
+		process.env.CHROMEWEBDRIVER
+			? resolve(process.env.CHROMEWEBDRIVER, binaryName)
+			: undefined,
+		"/usr/bin/chromedriver",
+		"/usr/local/bin/chromedriver",
+	].filter(Boolean);
+
+	const executable = candidates.find((candidate) => existsSync(candidate));
+	if (executable) return executable;
+
+	const lookup = spawnSync(
+		process.platform === "win32" ? "where.exe" : "which",
+		[binaryName],
+		{ encoding: "utf8" },
+	);
+	const pathFromLookup = lookup.stdout.trim().split(/\r?\n/)[0];
+	if (lookup.status === 0 && pathFromLookup && existsSync(pathFromLookup)) {
+		return pathFromLookup;
+	}
+
+	throw new Error(
+		"ChromeDriver is required for the workspace shell browser check.",
+	);
+}
+
+function startProcess(command, args, cwd) {
+	const child = spawn(command, args, {
+		cwd,
+		detached: process.platform !== "win32",
+		stdio: "ignore",
+		windowsHide: true,
+	});
+	child.once("error", (error) => {
+		child.spawnError = error;
+	});
+	return child;
+}
+
+async function stopProcess(child) {
+	if (!child || child.pid === undefined || child.exitCode !== null) return;
+
+	try {
+		if (process.platform === "win32") {
+			child.kill();
+		} else {
+			process.kill(-child.pid, "SIGTERM");
+		}
+	} catch {
+		child.kill();
+	}
+
+	await Promise.race([
+		new Promise((resolveExit) => child.once("exit", resolveExit)),
+		delay(3000),
+	]);
+
+	if (child.exitCode === null) {
+		try {
+			if (process.platform === "win32") {
+				child.kill("SIGKILL");
+			} else {
+				process.kill(-child.pid, "SIGKILL");
+			}
+		} catch {
+			child.kill("SIGKILL");
+		}
+	}
+}
+
+async function waitFor(predicate, description, childProcesses = []) {
+	for (let attempt = 0; attempt < 120; attempt += 1) {
+		for (const child of childProcesses) {
+			if (child.spawnError) {
+				throw new Error(`${description} could not be started.`);
+			}
+			if (child.exitCode !== null) {
+				throw new Error(`${description} stopped before it became ready.`);
+			}
+		}
+
+		if (await predicate()) return;
+		await delay(250);
+	}
+
+	throw new Error(`Timed out waiting for ${description}.`);
+}
+
+async function webdriverRequest(_sessionId, method, path, body) {
+	const response = await fetch(`${driverOrigin}${path}`, {
+		method,
+		headers: body ? { "content-type": "application/json" } : undefined,
+		body: body ? JSON.stringify(body) : undefined,
+	});
+	const payload = await response.json();
+
+	if (!response.ok || payload.value?.error) {
+		throw new Error(
+			`ChromeDriver ${method} ${path} failed: ${payload.value?.message ?? response.statusText}`,
+		);
+	}
+
+	return payload.value;
+}
+
+async function executeScript(sessionId, script) {
+	return webdriverRequest(
+		sessionId,
+		"POST",
+		`/session/${sessionId}/execute/sync`,
+		{ script, args: [] },
+	);
+}
+
+async function pressEnter(sessionId) {
+	await webdriverRequest(sessionId, "POST", `/session/${sessionId}/actions`, {
+		actions: [
+			{
+				type: "key",
+				id: "keyboard",
+				actions: [
+					{ type: "keyDown", value: "\uE007" },
+					{ type: "keyUp", value: "\uE007" },
+				],
+			},
+		],
+	});
+}
+
+function createMockApi() {
+	const server = createServer((request, response) => {
+		response.setHeader("Access-Control-Allow-Origin", webOrigin);
+		response.setHeader("Access-Control-Allow-Credentials", "true");
+		response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+		response.setHeader("Access-Control-Allow-Headers", "content-type");
+		response.setHeader("Vary", "Origin");
+
+		if (request.method === "OPTIONS") {
+			response.writeHead(204).end();
+			return;
+		}
+
+		const url = new URL(request.url ?? "/", `http://localhost:${apiPort}`);
+		let payload = [];
+
+		if (url.pathname === "/auth/session") {
+			payload = { id: userId, email: "browser-test@example.test" };
+		} else if (url.pathname === "/workspaces") {
+			payload = [{ id: workspaceId, name: "Mock workspace" }];
+		} else if (url.pathname.endsWith("/analytics/tasks")) {
+			payload = {
+				totalTasks: 0,
+				countsByStatus: { TODO: 0, IN_PROGRESS: 0, DONE: 0 },
+				completionRate: 0,
+				overdueTasks: 0,
+			};
+		} else if (url.pathname.endsWith("/analytics/tasks/activity")) {
+			const current = new Date();
+			payload = Array.from({ length: 12 }, (_, index) => {
+				const month = new Date(
+					Date.UTC(
+						current.getUTCFullYear(),
+						current.getUTCMonth() - 11 + index,
+						1,
+					),
+				);
+				return {
+					month: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, "0")}`,
+					createdTasks: 0,
+				};
+			});
+		}
+
+		response.writeHead(200, { "content-type": "application/json" });
+		response.end(JSON.stringify(payload));
+	});
+
+	return server;
+}
+
+test("workspace navigation stays at the viewport edge and remains usable across desktop and mobile sizes", {
+	timeout: 120_000,
+}, async () => {
+	const nextBinCandidates = [
+		resolve(repositoryRoot, "node_modules/next/dist/bin/next"),
+		resolve(repositoryRoot, "apps/web/node_modules/next/dist/bin/next"),
+	];
+	const nextBin = nextBinCandidates.find((candidate) => existsSync(candidate));
+	assert.ok(nextBin, "Next.js CLI should be installed by npm ci");
+
+	const mockApi = createMockApi();
+	await new Promise((resolveListen, reject) => {
+		mockApi.once("error", reject);
+		mockApi.listen(apiPort, "0.0.0.0", resolveListen);
+	});
+
+	let webServer;
+	let chromeDriver;
+	let sessionId;
+
+	try {
+		webServer = startProcess(
+			process.execPath,
+			[nextBin, "start", "--hostname", "0.0.0.0", "--port", String(webPort)],
+			resolve(repositoryRoot, "apps/web"),
+		);
+
+		const chromeDriverPath = getChromeDriverPath();
+		chromeDriver = startProcess(
+			chromeDriverPath,
+			[`--port=${driverPort}`],
+			repositoryRoot,
+		);
+
+		await waitFor(
+			async () => {
+				try {
+					const response = await fetch(webOrigin);
+					return response.status === 200;
+				} catch {
+					return false;
+				}
+			},
+			"Next.js production server",
+			[webServer],
+		);
+
+		await waitFor(
+			async () => {
+				try {
+					const response = await fetch(`${driverOrigin}/status`);
+					return response.ok;
+				} catch {
+					return false;
+				}
+			},
+			"ChromeDriver",
+			[chromeDriver],
+		);
+
+		const session = await webdriverRequest(undefined, "POST", "/session", {
+			capabilities: {
+				alwaysMatch: {
+					browserName: "chrome",
+					"goog:chromeOptions": {
+						args: ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage"],
+					},
+				},
+			},
+		});
+		sessionId = session.sessionId;
+		assert.ok(sessionId, "ChromeDriver should return a browser session");
+
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/url`, {
+			url: webOrigin,
+		});
+
+		await waitFor(
+			async () =>
+				executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#workspace-sidebar') && document.querySelector('main') && document.querySelector('#workspace-sidebar button[aria-label=\"Ocultar menu lateral\"]'))",
+				),
+			"signed-in mock workspace shell",
+			[webServer, chromeDriver],
+		);
+
+		for (const width of [1024, 1440, 2340]) {
+			await webdriverRequest(
+				sessionId,
+				"POST",
+				`/session/${sessionId}/window/rect`,
+				{
+					x: 0,
+					y: 0,
+					width,
+					height: 1243,
+				},
+			);
+			await waitFor(
+				async () =>
+					(await executeScript(sessionId, "return window.innerWidth")) ===
+					width,
+				`a ${width}px desktop viewport`,
+				[webServer, chromeDriver],
+			);
+
+			const opened = await executeScript(
+				sessionId,
+				"return (() => { const rail = document.querySelector('#workspace-sidebar').getBoundingClientRect(); const main = document.querySelector('main').getBoundingClientRect(); return { viewport: innerWidth, viewportHeight: innerHeight, documentWidth: document.documentElement.scrollWidth, railLeft: rail.left, railTop: rail.top, railHeight: rail.height, mainLeft: main.left }; })()",
+			);
+			assert.equal(opened.viewport, width);
+			assert.equal(opened.railLeft, 0);
+			assert.equal(opened.railTop, 0);
+			assert.equal(opened.railHeight, opened.viewportHeight);
+			assert.equal(opened.mainLeft, 286);
+			assert.equal(opened.documentWidth, opened.viewport);
+
+			if (width === 2340) {
+				await executeScript(
+					sessionId,
+					"document.querySelector('main').scrollTop = 500",
+				);
+				await delay(100);
+				const scroll = await executeScript(
+					sessionId,
+					"return ({ railTop: document.querySelector('#workspace-sidebar').getBoundingClientRect().top, mainScrollTop: document.querySelector('main').scrollTop })",
+				);
+				assert.equal(scroll.railTop, 0);
+				assert.ok(scroll.mainScrollTop > 0);
+			}
+
+			await executeScript(
+				sessionId,
+				"document.querySelector('#workspace-sidebar button[aria-label=\"Ocultar menu lateral\"]').focus()",
+			);
+			await pressEnter(sessionId);
+			await waitFor(
+				async () =>
+					(await executeScript(
+						sessionId,
+						"return getComputedStyle(document.querySelector('#workspace-sidebar')).display === 'none' && document.querySelector('main').getBoundingClientRect().left === 0",
+					)) === true,
+				"the sidebar to hide from its keyboard control",
+				[webServer, chromeDriver],
+			);
+
+			const hidden = await executeScript(
+				sessionId,
+				"return (() => { const restore = document.querySelector('button[aria-label=\"Mostrar menu lateral\"]'); return { viewport: innerWidth, railDisplay: getComputedStyle(document.querySelector('#workspace-sidebar')).display, mainLeft: document.querySelector('main').getBoundingClientRect().left, restoreName: restore?.getAttribute('aria-label'), restoreLeft: restore?.getBoundingClientRect().left, restoreVisible: Boolean(restore && restore.getBoundingClientRect().width), documentWidth: document.documentElement.scrollWidth }; })()",
+			);
+			assert.equal(hidden.railDisplay, "none");
+			assert.equal(hidden.mainLeft, 0);
+			assert.equal(hidden.restoreName, "Mostrar menu lateral");
+			assert.ok(hidden.restoreVisible);
+			assert.ok(hidden.restoreLeft <= 20);
+			assert.equal(hidden.documentWidth, hidden.viewport);
+
+			await executeScript(
+				sessionId,
+				"document.querySelector('button[aria-label=\"Mostrar menu lateral\"]').focus()",
+			);
+			await pressEnter(sessionId);
+			await waitFor(
+				async () =>
+					(await executeScript(
+						sessionId,
+						"return getComputedStyle(document.querySelector('#workspace-sidebar')).display !== 'none' && document.querySelector('main').getBoundingClientRect().left === 286",
+					)) === true,
+				"the sidebar to restore from its keyboard control",
+				[webServer, chromeDriver],
+			);
+			const restored = await executeScript(
+				sessionId,
+				"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, mainLeft: document.querySelector('main').getBoundingClientRect().left, documentWidth: document.documentElement.scrollWidth })",
+			);
+			assert.equal(restored.railLeft, 0);
+			assert.equal(restored.mainLeft, 286);
+			assert.equal(restored.documentWidth, width);
+		}
+
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/window/rect`,
+			{
+				x: 0,
+				y: 0,
+				width: 390,
+				height: 844,
+			},
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(sessionId, "return window.innerWidth")) === 390,
+			"a 390px mobile viewport",
+			[webServer, chromeDriver],
+		);
+
+		const closedMobile = await executeScript(
+			sessionId,
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, documentWidth: document.documentElement.scrollWidth })",
+		);
+		assert.ok(closedMobile.railLeft < -100);
+		assert.equal(closedMobile.documentWidth, 390);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('button[aria-label=\"Abrir navegação\"]').focus()",
+		);
+		await pressEnter(sessionId);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+				)) === 0,
+			"mobile navigation to open at the viewport edge",
+			[webServer, chromeDriver],
+		);
+
+		const openedMobile = await executeScript(
+			sessionId,
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]')), documentWidth: document.documentElement.scrollWidth })",
+		);
+		assert.equal(openedMobile.railLeft, 0);
+		assert.equal(openedMobile.backdrop, true);
+		assert.equal(openedMobile.documentWidth, 390);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+				)) < -100,
+			"mobile navigation to close from the backdrop",
+			[webServer, chromeDriver],
+		);
+
+		const closedFromBackdrop = await executeScript(
+			sessionId,
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]')), documentWidth: document.documentElement.scrollWidth })",
+		);
+		assert.ok(closedFromBackdrop.railLeft < -100);
+		assert.equal(closedFromBackdrop.backdrop, false);
+		assert.equal(closedFromBackdrop.documentWidth, 390);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('button[aria-label=\"Abrir navegação\"]').focus()",
+		);
+		await pressEnter(sessionId);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+				)) === 0,
+			"mobile navigation to reopen",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('#workspace-sidebar button[aria-label=\"Fechar navegação\"]').focus()",
+		);
+		await pressEnter(sessionId);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+				)) < -100,
+			"mobile navigation to close from its button",
+			[webServer, chromeDriver],
+		);
+
+		const closedFromButton = await executeScript(
+			sessionId,
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, documentWidth: document.documentElement.scrollWidth })",
+		);
+		assert.ok(closedFromButton.railLeft < -100);
+		assert.equal(closedFromButton.documentWidth, 390);
+	} finally {
+		if (sessionId) {
+			await webdriverRequest(
+				sessionId,
+				"DELETE",
+				`/session/${sessionId}`,
+			).catch(() => {});
+		}
+		await stopProcess(chromeDriver);
+		await stopProcess(webServer);
+		await new Promise((resolveClose) => mockApi.close(resolveClose));
+	}
+});
