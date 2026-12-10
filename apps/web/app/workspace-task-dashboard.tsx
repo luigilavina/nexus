@@ -7,6 +7,7 @@ type DashboardStatus = "idle" | "loading" | "ready" | "error";
 
 type Props = {
 	workspaceId: string;
+	projects: { id: string; name: string }[];
 	onSessionExpired: () => void;
 };
 
@@ -95,12 +96,14 @@ function isActivitySeries(value: unknown): value is ActivityPoint[] {
 
 export default function WorkspaceTaskDashboard({
 	workspaceId,
+	projects,
 	onSessionExpired,
 }: Props) {
 	const [isOpen, setIsOpen] = useState(false);
 	const [status, setStatus] = useState<DashboardStatus>("idle");
 	const [summary, setSummary] = useState<Summary | null>(null);
 	const [activity, setActivity] = useState<ActivityPoint[]>([]);
+	const [selectedProjectId, setSelectedProjectId] = useState("");
 	const requestId = useRef(0);
 
 	const loadSummary = useCallback(async () => {
@@ -109,13 +112,16 @@ export default function WorkspaceTaskDashboard({
 		let sessionExpired = false;
 
 		try {
+			const query = selectedProjectId
+				? `?${new URLSearchParams({ projectId: selectedProjectId })}`
+				: "";
 			const [response, activityResponse] = await Promise.all([
-				fetch(`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks`, {
-					credentials: "include",
-					cache: "no-store",
-				}),
 				fetch(
-					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks/activity`,
+					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks${query}`,
+					{ credentials: "include", cache: "no-store" },
+				),
+				fetch(
+					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks/activity${query}`,
 					{ credentials: "include", cache: "no-store" },
 				),
 			]);
@@ -148,7 +154,7 @@ export default function WorkspaceTaskDashboard({
 				setStatus("error");
 			}
 		}
-	}, [onSessionExpired, workspaceId]);
+	}, [onSessionExpired, selectedProjectId, workspaceId]);
 
 	useEffect(() => {
 		if (isOpen) void loadSummary();
@@ -171,6 +177,28 @@ export default function WorkspaceTaskDashboard({
 				Workspace progress
 			</summary>
 			<div className="mt-4 space-y-3">
+				<div>
+					<label
+						className="mb-2 block text-sm font-medium"
+						htmlFor="workspace-analytics-project"
+					>
+						Project filter
+					</label>
+					<select
+						className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60 sm:max-w-sm"
+						disabled={status === "loading"}
+						id="workspace-analytics-project"
+						onChange={(event) => setSelectedProjectId(event.target.value)}
+						value={selectedProjectId}
+					>
+						<option value="">All projects</option>
+						{projects.map((project) => (
+							<option key={project.id} value={project.id}>
+								{project.name}
+							</option>
+						))}
+					</select>
+				</div>
 				{status === "loading" ? (
 					<p className="text-sm text-slate-300" role="status">
 						Loading workspace analytics…
