@@ -872,7 +872,6 @@ export default function Home() {
 									<WorkspaceTaskDashboard
 										key={selectedWorkspaceId}
 										workspaceId={selectedWorkspaceId}
-										projects={projectState.items}
 										onSessionExpired={handleSessionExpired}
 									/>
 								) : null}
