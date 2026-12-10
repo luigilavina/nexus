@@ -1,13 +1,14 @@
 "use client";
 
 import {
+	type FormEvent,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
-	type FormEvent,
 } from "react";
 import ProjectTasks from "./project-tasks";
+import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 
 interface PublicUser {
 	id: string;
@@ -864,6 +865,16 @@ export default function Home() {
 										))}
 									</select>
 								</div>
+								{selectedWorkspaceId &&
+								(projectState.status === "ready" ||
+									projectState.status === "empty") ? (
+									<WorkspaceTaskDashboard
+										key={selectedWorkspaceId}
+										workspaceId={selectedWorkspaceId}
+										projects={projectState.items}
+										onSessionExpired={handleSessionExpired}
+									/>
+								) : null}
 
 								{!selectedWorkspaceId || projectState.status === "idle" ? (
 									<p className="text-sm text-slate-300" role="status">
