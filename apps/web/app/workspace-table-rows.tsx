@@ -100,7 +100,9 @@ export default function WorkspaceTableRows({
 	const [inputValues, setInputValues] = useState<
 		Record<string, string | boolean>
 	>({});
+	const [editingRowId, setEditingRowId] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
+	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
 		kind: "error" | "success";
 		message: string;
@@ -140,6 +142,7 @@ export default function WorkspaceTableRows({
 	useEffect(() => {
 		setRows([]);
 		setInputValues({});
+		setEditingRowId(null);
 		setFeedback(null);
 		void loadRows();
 		return () => {
@@ -147,8 +150,10 @@ export default function WorkspaceTableRows({
 		};
 	}, [loadRows]);
 
-	async function createRow(event: FormEvent<HTMLFormElement>) {
+	async function saveRow(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		const rowId = editingRowId;
+		const isEditing = rowId !== null;
 		const values: Record<string, RowValue> = {};
 		for (const column of columns) {
 			const value = inputValues[column.id];
@@ -193,9 +198,9 @@ export default function WorkspaceTableRows({
 		setFeedback(null);
 		try {
 			const response = await fetch(
-				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${tableId}/rows`,
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${tableId}/rows${isEditing ? `/${rowId}` : ""}`,
 				{
-					method: "POST",
+					method: isEditing ? "PATCH" : "POST",
 					credentials: "include",
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({ values }),
@@ -215,17 +220,22 @@ export default function WorkspaceTableRows({
 			if (response.status === 404) {
 				setFeedback({
 					kind: "error",
-					message: "This table is no longer available in this workspace.",
+					message: isEditing
+						? "This row or table is no longer available in this workspace."
+						: "This table is no longer available in this workspace.",
 				});
 				return;
 			}
 			if (!response.ok) {
 				setFeedback({
 					kind: "error",
-					message:
-						"Nexus could not confirm whether the row was created. Refreshing the list before another attempt.",
+					message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
 				});
 				await loadRows();
+				if (isEditing) {
+					setEditingRowId(null);
+					setInputValues({});
+				}
 				return;
 			}
 
@@ -233,26 +243,117 @@ export default function WorkspaceTableRows({
 			if (!isTableRow(payload, tableId, columns)) {
 				setFeedback({
 					kind: "error",
-					message:
-						"Nexus could not confirm whether the row was created. Refreshing the list before another attempt.",
+					message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
 				});
 				await loadRows();
+				if (isEditing) {
+					setEditingRowId(null);
+					setInputValues({});
+				}
 				return;
 			}
 
-			setRows((current) => [...current, payload].sort(compareRows));
+			setRows((current) =>
+				(isEditing
+					? current.map((row) => (row.id === rowId ? payload : row))
+					: [...current, payload]
+				).sort(compareRows),
+			);
 			setStatus("ready");
 			setInputValues({});
-			setFeedback({ kind: "success", message: "Row created." });
+			setEditingRowId(null);
+			setFeedback({
+				kind: "success",
+				message: isEditing ? "Row updated." : "Row created.",
+			});
+		} catch {
+			setFeedback({
+				kind: "error",
+				message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
+			});
+			await loadRows();
+			if (isEditing) {
+				setEditingRowId(null);
+				setInputValues({});
+			}
+		} finally {
+			setSubmitting(false);
+		}
+	}
+
+	function beginEdit(row: TableRow) {
+		const values: Record<string, string | boolean> = {};
+		for (const column of columns) {
+			const value = row.values[column.id];
+			values[column.id] =
+				column.type === "BOOLEAN"
+					? value === true
+					: value === undefined
+						? ""
+						: String(value);
+		}
+		setInputValues(values);
+		setEditingRowId(row.id);
+		setFeedback(null);
+	}
+
+	function cancelEdit() {
+		setEditingRowId(null);
+		setInputValues({});
+		setFeedback(null);
+	}
+
+	async function deleteRow(rowId: string) {
+		if (!window.confirm("Delete this row? This action cannot be undone."))
+			return;
+
+		setDeletingRowId(rowId);
+		setFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${tableId}/rows/${rowId}`,
+				{
+					method: "DELETE",
+					credentials: "include",
+				},
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 404) {
+				setFeedback({
+					kind: "error",
+					message: "This row is no longer available.",
+				});
+				await loadRows();
+				if (editingRowId === rowId) cancelEdit();
+				return;
+			}
+			if (!response.ok) {
+				setFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the row was deleted. Refreshing the list before another attempt.",
+				});
+				await loadRows();
+				if (editingRowId === rowId) cancelEdit();
+				return;
+			}
+
+			setRows((current) => current.filter((row) => row.id !== rowId));
+			if (editingRowId === rowId) cancelEdit();
+			setFeedback({ kind: "success", message: "Row deleted." });
 		} catch {
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the row was created. Refreshing the list before another attempt.",
+					"Nexus could not confirm whether the row was deleted. Refreshing the list before another attempt.",
 			});
 			await loadRows();
+			if (editingRowId === rowId) cancelEdit();
 		} finally {
-			setSubmitting(false);
+			setDeletingRowId(null);
 		}
 	}
 
@@ -306,16 +407,41 @@ export default function WorkspaceTableRows({
 										<span className="text-xs">({column.type})</span>
 									</th>
 								))}
+								<th className="px-3 py-2 font-medium" scope="col">
+									Actions
+								</th>
 							</tr>
 						</thead>
 						<tbody className="divide-y divide-slate-700">
-							{rows.map((row) => (
+							{rows.map((row, rowIndex) => (
 								<tr key={row.id}>
 									{columns.map((column) => (
 										<td className="px-3 py-2" key={column.id}>
 											{renderValue(column, row)}
 										</td>
 									))}
+									<td className="px-3 py-2">
+										<div className="flex flex-wrap gap-2">
+											<button
+												aria-label={`Edit row ${rowIndex + 1}`}
+												className="rounded-lg border border-slate-600 px-3 py-1 text-sm disabled:opacity-60"
+												disabled={submitting || deletingRowId !== null}
+												onClick={() => beginEdit(row)}
+												type="button"
+											>
+												Edit
+											</button>
+											<button
+												aria-label={`Delete row ${rowIndex + 1}`}
+												className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-200 disabled:opacity-60"
+												disabled={submitting || deletingRowId !== null}
+												onClick={() => void deleteRow(row.id)}
+												type="button"
+											>
+												Delete
+											</button>
+										</div>
+									</td>
 								</tr>
 							))}
 						</tbody>
@@ -323,7 +449,10 @@ export default function WorkspaceTableRows({
 				</div>
 			)}
 
-			<form className="mt-4 space-y-3" onSubmit={createRow}>
+			<form className="mt-4 space-y-3" onSubmit={saveRow}>
+				<h5 className="font-medium">
+					{editingRowId ? "Edit row" : "Add a row"}
+				</h5>
 				<div className="grid gap-3 sm:grid-cols-2">
 					{columns.map((column) => (
 						<div className="space-y-1" key={column.id}>
@@ -337,7 +466,9 @@ export default function WorkspaceTableRows({
 								<input
 									checked={inputValues[column.id] === true}
 									className="h-5 w-5 rounded border-slate-600 accent-emerald-400"
-									disabled={status === "loading" || submitting}
+									disabled={
+										status === "loading" || submitting || deletingRowId !== null
+									}
 									id={`row-${column.id}`}
 									onChange={(event) =>
 										setInputValues((current) => ({
@@ -350,7 +481,9 @@ export default function WorkspaceTableRows({
 							) : (
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={status === "loading" || submitting}
+									disabled={
+										status === "loading" || submitting || deletingRowId !== null
+									}
 									id={`row-${column.id}`}
 									step={column.type === "NUMBER" ? "any" : undefined}
 									onChange={(event) =>
@@ -393,11 +526,27 @@ export default function WorkspaceTableRows({
 				) : null}
 				<button
 					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
-					disabled={status !== "ready" || submitting}
+					disabled={status !== "ready" || submitting || deletingRowId !== null}
 					type="submit"
 				>
-					{submitting ? "Creating row…" : "Create row"}
+					{submitting
+						? editingRowId
+							? "Saving row…"
+							: "Creating row…"
+						: editingRowId
+							? "Save row"
+							: "Create row"}
 				</button>
+				{editingRowId ? (
+					<button
+						className="rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold disabled:opacity-60"
+						disabled={submitting || deletingRowId !== null}
+						onClick={cancelEdit}
+						type="button"
+					>
+						Cancel edit
+					</button>
+				) : null}
 			</form>
 		</section>
 	);
