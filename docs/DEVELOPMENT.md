@@ -180,4 +180,4 @@ The API creates rows in batches at `POST /workspaces/:workspaceId/tables/:tableI
 
 The web app imports CSV files up to 64 KiB with 1–100 data rows. Headers must uniquely match the current column names; the preview validates text, finite numbers, calendar dates, and `true`/`false` values before the member confirms import. The file stays in the browser until confirmation, and an uncertain result refreshes the table and requires the member to select and review the file again before another attempt.
 
-The initial Smart Tables formula contract is recorded in [ADR 0008](decisions/0008-smart-table-formulas.md). Formula implementation remains a separate ticket.
+The initial Smart Tables formula contract is recorded in [ADR 0008](decisions/0008-smart-table-formulas.md). The API stores numeric formula definitions on columns and derives results in authorized row responses; computed values are not stored in row JSON. Numeric results appear in `values`, blank results are omitted, and rows with errors include an optional `formulaErrors` map keyed by formula column ID. Web presentation of formula results and errors remains separate work.

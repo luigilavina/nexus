@@ -473,6 +473,30 @@ test("registration, authentication, and private workspace authorization are enfo
   const updatedFormulaColumn = await formulaUpdateResponse.json();
   assert.equal(updatedFormulaColumn.formula, `@${createdColumns[1].id} + 1`);
 
+  const divideFormulaResponse = await request(tableColumnsPath, {
+    body: {
+      name: "Divide by zero",
+      type: "NUMBER",
+      formula: `@${createdColumns[1].id} / 0`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(divideFormulaResponse.status, 201);
+  const divideFormulaColumn = await divideFormulaResponse.json();
+
+  const overflowFormulaResponse = await request(tableColumnsPath, {
+    body: {
+      name: "Large result",
+      type: "NUMBER",
+      formula: `@${createdColumns[1].id} * 1e308`,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(overflowFormulaResponse.status, 201);
+  const overflowFormulaColumn = await overflowFormulaResponse.json();
+
   const formulaSelfReference = await request(
     `${tableColumnsPath}/${formulaColumn.id}`,
     {
@@ -540,24 +564,17 @@ test("registration, authentication, and private workspace authorization are enfo
     cookie: ownerCookie,
   });
   assert.equal(listedColumnsResponse.status, 200);
-  const expectedColumnOrder = [...createdColumns, updatedFormulaColumn].sort(
+  const expectedColumnOrder = [
+    ...createdColumns,
+    updatedFormulaColumn,
+    divideFormulaColumn,
+    overflowFormulaColumn,
+  ].sort(
     (left, right) =>
       left.createdAt.localeCompare(right.createdAt) ||
       left.id.localeCompare(right.id),
   );
   assert.deepEqual(await listedColumnsResponse.json(), expectedColumnOrder);
-
-  const clearedFormulaResponse = await request(
-    `${tableColumnsPath}/${formulaColumn.id}`,
-    {
-      method: "PATCH",
-      body: { formula: null },
-      cookie: ownerCookie,
-      origin: "http://localhost:3000",
-    },
-  );
-  assert.equal(clearedFormulaResponse.status, 200);
-  assert.equal((await clearedFormulaResponse.json()).formula, null);
 
   const mismatchedWorkspaceColumns = await request(
     `/workspaces/00000000-0000-4000-8000-000000000003/tables/${createdTable.id}/columns`,
@@ -639,7 +656,14 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(firstRowResponse.status, 201);
   const firstRow = await firstRowResponse.json();
   assert.equal(firstRow.tableId, createdTable.id);
-  assert.deepEqual(firstRow.values, rowValues);
+  assert.deepEqual(firstRow.values, {
+    ...rowValues,
+    [formulaColumn.id]: 13.5,
+  });
+  assert.deepEqual(firstRow.formulaErrors, {
+    [divideFormulaColumn.id]: "#DIV/0!",
+    [overflowFormulaColumn.id]: "#NUM!",
+  });
   assert.equal(firstRow.createdAt, firstRow.updatedAt);
   assert.deepEqual(
     await prisma.tableRow.findUnique({ where: { id: firstRow.id } }),
@@ -660,6 +684,7 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(emptyRowResponse.status, 201);
   const emptyRow = await emptyRowResponse.json();
   assert.deepEqual(emptyRow.values, {});
+  assert.equal(emptyRow.formulaErrors, undefined);
 
   const listedRowsResponse = await request(tableRowsPath, {
     method: "GET",
@@ -729,7 +754,7 @@ test("registration, authentication, and private workspace authorization are enfo
   const validBulkRows = await request(bulkRowsPath, {
     body: {
       rows: [
-        { values: { [textColumn.id]: "Batch first", [numberColumn.id]: 1 } },
+        { values: { [textColumn.id]: "Batch first", [numberColumn.id]: 2 } },
         {
           values: {
             [textColumn.id]: "Batch second",
@@ -748,10 +773,19 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.deepEqual(
     createdBulkRows.map((row) => row.values),
     [
-      { [textColumn.id]: "Batch first", [numberColumn.id]: 1 },
+      {
+        [textColumn.id]: "Batch first",
+        [numberColumn.id]: 2,
+        [formulaColumn.id]: 3,
+      },
       { [textColumn.id]: "Batch second", [booleanColumn.id]: false },
     ],
   );
+  assert.deepEqual(createdBulkRows[0].formulaErrors, {
+    [divideFormulaColumn.id]: "#DIV/0!",
+    [overflowFormulaColumn.id]: "#NUM!",
+  });
+  assert.equal(createdBulkRows[1].formulaErrors, undefined);
   assert.equal(
     await prisma.tableRow.count({ where: { tableId: createdTable.id } }),
     rowsBeforeInvalidBatch + 2,
@@ -785,6 +819,7 @@ test("registration, authentication, and private workspace authorization are enfo
 
   const updatedValues = {
     [textColumn.id]: "Updated item",
+    [numberColumn.id]: 4,
     [booleanColumn.id]: false,
   };
   const updateRowResponse = await request(`${tableRowsPath}/${firstRow.id}`, {
@@ -795,7 +830,14 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(updateRowResponse.status, 200);
   const updatedRow = await updateRowResponse.json();
-  assert.deepEqual(updatedRow.values, updatedValues);
+  assert.deepEqual(updatedRow.values, {
+    ...updatedValues,
+    [formulaColumn.id]: 5,
+  });
+  assert.deepEqual(updatedRow.formulaErrors, {
+    [divideFormulaColumn.id]: "#DIV/0!",
+    [overflowFormulaColumn.id]: "#NUM!",
+  });
   assert.equal(updatedRow.id, firstRow.id);
   assert.equal(updatedRow.tableId, createdTable.id);
   assert.deepEqual(
@@ -845,6 +887,19 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(rowsAfterDelete.status, 200);
   assert.deepEqual(await rowsAfterDelete.json(), [updatedRow]);
+
+  const clearedFormulaResponse = await request(
+    `${tableColumnsPath}/${formulaColumn.id}`,
+    {
+      method: "PATCH",
+      body: { formula: null },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(clearedFormulaResponse.status, 200);
+  assert.equal((await clearedFormulaResponse.json()).formula, null);
+
   const repeatedRowDelete = await request(`${tableRowsPath}/${emptyRow.id}`, {
     method: "DELETE",
     cookie: ownerCookie,

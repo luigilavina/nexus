@@ -6,6 +6,10 @@ import {
 } from "@nestjs/common";
 import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma.service";
+import {
+  evaluateFormula,
+  type FormulaErrorCode,
+} from "./workspace-table-formula-evaluator";
 
 type RowValue = string | number | boolean;
 type RowValues = Record<string, RowValue>;
@@ -46,7 +50,7 @@ export class WorkspaceTableRowsService {
       );
       this.validateValues(rowInput.values, columns);
 
-      return transaction.tableRow.create({
+      const row = await transaction.tableRow.create({
         data: { tableId, values: rowInput.values },
         select: {
           id: true,
@@ -56,6 +60,7 @@ export class WorkspaceTableRowsService {
           updatedAt: true,
         },
       });
+      return this.addFormulaValues(row, columns);
     });
   }
 
@@ -95,7 +100,7 @@ export class WorkspaceTableRowsService {
           }),
         );
       }
-      return createdRows;
+      return createdRows.map((row) => this.addFormulaValues(row, columns));
     });
   }
 
@@ -104,8 +109,13 @@ export class WorkspaceTableRowsService {
     this.assertId(tableId);
 
     return this.prisma.client.$transaction(async (transaction) => {
-      await this.requireTableColumns(transaction, workspaceId, tableId, userId);
-      return transaction.tableRow.findMany({
+      const columns = await this.requireTableColumns(
+        transaction,
+        workspaceId,
+        tableId,
+        userId,
+      );
+      const rows = await transaction.tableRow.findMany({
         where: { tableId },
         select: {
           id: true,
@@ -116,6 +126,7 @@ export class WorkspaceTableRowsService {
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
+      return rows.map((row) => this.addFormulaValues(row, columns));
     });
   }
 
@@ -148,7 +159,7 @@ export class WorkspaceTableRowsService {
         throw new NotFoundException("Workspace table row not found.");
       }
 
-      return transaction.tableRow.update({
+      const updatedRow = await transaction.tableRow.update({
         where: { id: rowId },
         data: { values: rowInput.values },
         select: {
@@ -159,6 +170,7 @@ export class WorkspaceTableRowsService {
           updatedAt: true,
         },
       });
+      return this.addFormulaValues(updatedRow, columns);
     });
   }
 
@@ -283,6 +295,42 @@ export class WorkspaceTableRowsService {
         throw new BadRequestException("Invalid table row data.");
       }
     }
+  }
+
+  private addFormulaValues<T extends { values: Prisma.JsonValue }>(
+    row: T,
+    columns: TableColumnDefinition[],
+  ): T & {
+    values: RowValues;
+    formulaErrors?: Record<string, FormulaErrorCode>;
+  } {
+    const values = { ...(row.values as unknown as RowValues) };
+    const formulaInputs: Record<string, number | null> = {};
+    for (const column of columns) {
+      if (column.formula !== null) {
+        delete values[column.id];
+      } else if (column.type === "NUMBER") {
+        const value = values[column.id];
+        formulaInputs[column.id] = typeof value === "number" ? value : null;
+      }
+    }
+
+    const formulaErrors: Record<string, FormulaErrorCode> = {};
+    for (const column of columns) {
+      if (column.formula === null) continue;
+      const result = evaluateFormula(column.formula, formulaInputs);
+      if (result.error) {
+        formulaErrors[column.id] = result.error;
+      } else if (result.value !== null) {
+        values[column.id] = result.value;
+      }
+    }
+
+    return {
+      ...row,
+      values,
+      ...(Object.keys(formulaErrors).length > 0 ? { formulaErrors } : {}),
+    };
   }
 
   private valueMatchesType(value: RowValue, type: ColumnType): boolean {
