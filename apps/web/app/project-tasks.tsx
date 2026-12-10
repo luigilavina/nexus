@@ -1,11 +1,11 @@
 "use client";
 
 import {
+	type FormEvent,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
-	type FormEvent,
 } from "react";
 
 interface Task {
@@ -116,7 +116,9 @@ export default function ProjectTasks({
 		useState<Task["priority"]>("MEDIUM");
 	const [editedDueDate, setEditedDueDate] = useState("");
 	const [updating, setUpdating] = useState(false);
+	const [deleting, setDeleting] = useState(false);
 	const [detailFeedback, setDetailFeedback] = useState<Feedback | null>(null);
+	const [deleteFeedback, setDeleteFeedback] = useState<Feedback | null>(null);
 	const detailRequestId = useRef(0);
 
 	const loadTasks = useCallback(async () => {
@@ -228,6 +230,7 @@ export default function ProjectTasks({
 		event.preventDefault();
 		setSubmitting(true);
 		setFeedback(null);
+		setDeleteFeedback(null);
 
 		try {
 			const response = await fetch(
@@ -400,11 +403,88 @@ export default function ProjectTasks({
 		}
 	}
 
+	async function deleteTask() {
+		if (taskDetailState.status !== "ready") return;
+
+		const confirmed = window.confirm(
+			`Permanently delete "${taskDetailState.task.title}"? This cannot be undone.`,
+		);
+		if (!confirmed) return;
+
+		setDeleting(true);
+		setDeleteFeedback(null);
+
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/projects/${projectId}/tasks/${selectedTaskId}`,
+				{ method: "DELETE", credentials: "include" },
+			);
+
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 404) {
+				setDeleteFeedback({
+					kind: "error",
+					message:
+						"This task is no longer available. Refreshing the task list.",
+				});
+				void loadTasks();
+				return;
+			}
+			if (!response.ok) {
+				if (response.status >= 500) {
+					setDeleteFeedback({
+						kind: "error",
+						message:
+							"Nexus could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
+					});
+					void loadTasks();
+					return;
+				}
+				setDeleteFeedback({
+					kind: "error",
+					message: "Nexus could not delete the task. Try again later.",
+				});
+				return;
+			}
+
+			saveSelectedTaskId("");
+			setSelectedTaskId("");
+			setTaskDetailState({ status: "idle" });
+			setTaskState((current) => {
+				const items = current.items.filter(
+					(task) => task.id !== selectedTaskId,
+				);
+				return { status: items.length === 0 ? "empty" : "ready", items };
+			});
+			setDeleteFeedback({ kind: "success", message: "Task deleted." });
+		} catch {
+			setDeleteFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
+			});
+			void loadTasks();
+		} finally {
+			setDeleting(false);
+		}
+	}
+
 	return (
 		<section aria-labelledby="tasks-heading" className="space-y-4">
 			<h3 className="font-medium" id="tasks-heading">
 				Tasks
 			</h3>
+			{deleteFeedback ? (
+				<p
+					className={`text-sm ${deleteFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+					role={deleteFeedback.kind === "error" ? "alert" : "status"}
+				>
+					{deleteFeedback.message}
+				</p>
+			) : null}
 
 			{taskState.status === "loading" ? (
 				<p className="text-sm text-slate-300" role="status">
@@ -438,12 +518,13 @@ export default function ProjectTasks({
 							<button
 								aria-pressed={selectedTaskId === task.id}
 								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-200" : ""}`}
-								disabled={submitting || updating}
+								disabled={submitting || updating || deleting}
 								onClick={() => {
 									saveSelectedTaskId(task.id);
 									setSelectedTaskId(task.id);
 									setTaskDetailState({ status: "loading" });
 									setDetailFeedback(null);
+									setDeleteFeedback(null);
 								}}
 								type="button"
 							>
@@ -496,7 +577,7 @@ export default function ProjectTasks({
 								</label>
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting}
+									disabled={updating || submitting || deleting}
 									id="edit-task-title"
 									maxLength={200}
 									minLength={1}
@@ -514,7 +595,7 @@ export default function ProjectTasks({
 								</label>
 								<select
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting}
+									disabled={updating || submitting || deleting}
 									id="edit-task-status"
 									onChange={(event) =>
 										setEditedStatus(event.target.value as Task["status"])
@@ -535,7 +616,7 @@ export default function ProjectTasks({
 								</label>
 								<select
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting}
+									disabled={updating || submitting || deleting}
 									id="edit-task-priority"
 									onChange={(event) =>
 										setEditedPriority(event.target.value as Task["priority"])
@@ -556,7 +637,7 @@ export default function ProjectTasks({
 								</label>
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting}
+									disabled={updating || submitting || deleting}
 									id="edit-task-due-date"
 									onChange={(event) => setEditedDueDate(event.target.value)}
 									type="date"
@@ -571,13 +652,23 @@ export default function ProjectTasks({
 									{detailFeedback.message}
 								</p>
 							) : null}
-							<button
-								className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
-								disabled={updating || submitting}
-								type="submit"
-							>
-								{updating ? "Saving…" : "Save task"}
-							</button>
+							<div className="grid grid-cols-2 gap-3">
+								<button
+									className="rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+									disabled={updating || submitting || deleting}
+									type="submit"
+								>
+									{updating ? "Saving…" : "Save task"}
+								</button>
+								<button
+									className="rounded-lg border border-rose-700 px-4 py-3 text-sm font-semibold text-rose-200 disabled:opacity-60"
+									disabled={updating || submitting || deleting}
+									onClick={() => void deleteTask()}
+									type="button"
+								>
+									{deleting ? "Deleting…" : "Delete task"}
+								</button>
+							</div>
 						</form>
 					) : null}
 				</section>
@@ -593,7 +684,8 @@ export default function ProjectTasks({
 						taskState.status === "loading" ||
 						taskState.status === "error" ||
 						submitting ||
-						updating
+						updating ||
+						deleting
 					}
 					id="task-title"
 					maxLength={200}
@@ -614,7 +706,8 @@ export default function ProjectTasks({
 						submitting ||
 						taskState.status === "loading" ||
 						taskState.status === "error" ||
-						updating
+						updating ||
+						deleting
 					}
 					type="submit"
 				>
