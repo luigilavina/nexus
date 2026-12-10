@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { filterTableRows } from "./workspace-table-row-filtering";
 import {
 	type ColumnType,
 	type RowSort,
@@ -100,6 +101,7 @@ export default function WorkspaceTableRows({
 	>({});
 	const [editingRowId, setEditingRowId] = useState<string | null>(null);
 	const [rowSort, setRowSort] = useState<RowSort | null>(null);
+	const [searchQuery, setSearchQuery] = useState("");
 	const [submitting, setSubmitting] = useState(false);
 	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
@@ -143,6 +145,7 @@ export default function WorkspaceTableRows({
 		setInputValues({});
 		setEditingRowId(null);
 		setRowSort(null);
+		setSearchQuery("");
 		setFeedback(null);
 		void loadRows();
 		return () => {
@@ -150,7 +153,8 @@ export default function WorkspaceTableRows({
 		};
 	}, [loadRows]);
 
-	const displayedRows = sortTableRows(rows, columns, rowSort);
+	const filteredRows = filterTableRows(rows, columns, searchQuery);
+	const displayedRows = sortTableRows(filteredRows, columns, rowSort);
 
 	function toggleSort(columnId: string) {
 		setRowSort((current) =>
@@ -356,7 +360,10 @@ export default function WorkspaceTableRows({
 			}
 
 			setRows((current) => current.filter((row) => row.id !== rowId));
-			if (rows.length === 1) setRowSort(null);
+			if (rows.length === 1) {
+				setRowSort(null);
+				setSearchQuery("");
+			}
 			if (editingRowId === rowId) cancelEdit();
 			setFeedback({ kind: "success", message: "Row deleted." });
 		} catch {
@@ -407,94 +414,139 @@ export default function WorkspaceTableRows({
 					This table has no rows yet.
 				</p>
 			) : (
-				<div className="mt-3 overflow-x-auto rounded-lg border border-slate-700">
-					{rowSort ? (
-						<div className="flex items-center justify-between gap-3 border-b border-slate-700 px-3 py-2">
-							<p aria-live="polite" className="sr-only">
-								Sorted by{" "}
-								{columns.find((column) => column.id === rowSort.columnId)?.name}{" "}
-								{rowSort.direction}.
-							</p>
-							<button
-								className="rounded-lg border border-slate-600 px-3 py-1 text-sm"
-								onClick={() => setRowSort(null)}
-								type="button"
-							>
-								Clear sorting
-							</button>
+				<div className="mt-3 space-y-3">
+					{columns.some((column) => column.type === "TEXT") ? (
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+							<div className="flex min-w-0 flex-1 flex-col gap-1">
+								<label className="text-sm font-medium" htmlFor="row-search">
+									Filter rows by text
+								</label>
+								<input
+									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									id="row-search"
+									onChange={(event) => setSearchQuery(event.target.value)}
+									placeholder="Search text columns"
+									type="search"
+									value={searchQuery}
+								/>
+							</div>
+							{searchQuery.trim() ? (
+								<button
+									className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+									onClick={() => setSearchQuery("")}
+									type="button"
+								>
+									Clear filter
+								</button>
+							) : null}
 						</div>
 					) : null}
-					<table className="min-w-full text-left text-sm">
-						<caption className="sr-only">Rows in the selected table</caption>
-						<thead className="bg-slate-800 text-slate-200">
-							<tr>
-								{columns.map((column) => {
-									const isSorted = rowSort?.columnId === column.id;
-									return (
-										<th
-											aria-sort={isSorted ? rowSort.direction : "none"}
-											className="px-3 py-2 font-medium"
-											key={column.id}
-											scope="col"
-										>
-											<button
-												aria-label={`Sort by ${column.name}${isSorted ? `, ${rowSort.direction}` : ""}`}
-												className="inline-flex items-center gap-1 text-left"
-												onClick={() => toggleSort(column.id)}
-												type="button"
-											>
-												{column.name}{" "}
-												<span className="text-xs">({column.type})</span>
-												<span aria-hidden="true">
-													{isSorted
-														? rowSort.direction === "ascending"
-															? "↑"
-															: "↓"
-														: "↕"}
-												</span>
-											</button>
+					{searchQuery.trim() && filteredRows.length === 0 ? (
+						<p
+							className="rounded-lg border border-slate-700 px-3 py-4 text-sm text-slate-300"
+							role="status"
+						>
+							No rows match this filter.
+						</p>
+					) : (
+						<div className="overflow-x-auto rounded-lg border border-slate-700">
+							{rowSort ? (
+								<div className="flex items-center justify-between gap-3 border-b border-slate-700 px-3 py-2">
+									<p aria-live="polite" className="sr-only">
+										Sorted by{" "}
+										{
+											columns.find((column) => column.id === rowSort.columnId)
+												?.name
+										}{" "}
+										{rowSort.direction}.
+									</p>
+									<button
+										className="rounded-lg border border-slate-600 px-3 py-1 text-sm"
+										onClick={() => setRowSort(null)}
+										type="button"
+									>
+										Clear sorting
+									</button>
+								</div>
+							) : null}
+							<table
+								className="min-w-full text-left text-sm"
+								id="workspace-table-rows"
+							>
+								<caption className="sr-only">
+									Rows in the selected table
+								</caption>
+								<thead className="bg-slate-800 text-slate-200">
+									<tr>
+										{columns.map((column) => {
+											const isSorted = rowSort?.columnId === column.id;
+											return (
+												<th
+													aria-sort={isSorted ? rowSort.direction : "none"}
+													className="px-3 py-2 font-medium"
+													key={column.id}
+													scope="col"
+												>
+													<button
+														aria-label={`Sort by ${column.name}${isSorted ? `, ${rowSort.direction}` : ""}`}
+														className="inline-flex items-center gap-1 text-left"
+														onClick={() => toggleSort(column.id)}
+														type="button"
+													>
+														{column.name}{" "}
+														<span className="text-xs">({column.type})</span>
+														<span aria-hidden="true">
+															{isSorted
+																? rowSort.direction === "ascending"
+																	? "↑"
+																	: "↓"
+																: "↕"}
+														</span>
+													</button>
+												</th>
+											);
+										})}
+										<th className="px-3 py-2 font-medium" scope="col">
+											Actions
 										</th>
-									);
-								})}
-								<th className="px-3 py-2 font-medium" scope="col">
-									Actions
-								</th>
-							</tr>
-						</thead>
-						<tbody className="divide-y divide-slate-700">
-							{displayedRows.map((row, rowIndex) => (
-								<tr key={row.id}>
-									{columns.map((column) => (
-										<td className="px-3 py-2" key={column.id}>
-											{renderValue(column, row)}
-										</td>
+									</tr>
+								</thead>
+								<tbody className="divide-y divide-slate-700">
+									{displayedRows.map((row, rowIndex) => (
+										<tr key={row.id}>
+											{columns.map((column) => (
+												<td className="px-3 py-2" key={column.id}>
+													{renderValue(column, row)}
+												</td>
+											))}
+											<td className="px-3 py-2">
+												<div className="flex flex-wrap gap-2">
+													<button
+														aria-label={`Edit row ${rowIndex + 1}`}
+														className="rounded-lg border border-slate-600 px-3 py-1 text-sm disabled:opacity-60"
+														disabled={submitting || deletingRowId !== null}
+														onClick={() => beginEdit(row)}
+														type="button"
+													>
+														Edit
+													</button>
+													<button
+														aria-label={`Delete row ${rowIndex + 1}`}
+														className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-200 disabled:opacity-60"
+														disabled={submitting || deletingRowId !== null}
+														onClick={() => void deleteRow(row.id)}
+														type="button"
+													>
+														Delete
+													</button>
+												</div>
+											</td>
+										</tr>
 									))}
-									<td className="px-3 py-2">
-										<div className="flex flex-wrap gap-2">
-											<button
-												aria-label={`Edit row ${rowIndex + 1}`}
-												className="rounded-lg border border-slate-600 px-3 py-1 text-sm disabled:opacity-60"
-												disabled={submitting || deletingRowId !== null}
-												onClick={() => beginEdit(row)}
-												type="button"
-											>
-												Edit
-											</button>
-											<button
-												aria-label={`Delete row ${rowIndex + 1}`}
-												className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-200 disabled:opacity-60"
-												disabled={submitting || deletingRowId !== null}
-												onClick={() => void deleteRow(row.id)}
-												type="button"
-											>
-												Delete
-											</button>
-										</div>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
+								</tbody>
+							</table>
+						</div>
+					)}
 				</div>
 			)}
 
