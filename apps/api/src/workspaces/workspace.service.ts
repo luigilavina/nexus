@@ -50,6 +50,14 @@ export class WorkspaceService {
     return workspace;
   }
 
+  async list(userId: string) {
+    return this.prisma.client.workspace.findMany({
+      where: { memberships: { some: { userId } } },
+      select: { id: true, name: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+  }
+
   private parseInput(input: unknown): WorkspaceInput {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
       throw new BadRequestException("Invalid workspace data.");
