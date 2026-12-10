@@ -45,6 +45,7 @@ const taskStatusLabels: Record<Task["status"], string> = {
 	IN_PROGRESS: "In progress",
 	DONE: "Done",
 };
+const taskStatuses: Task["status"][] = ["TODO", "IN_PROGRESS", "DONE"];
 const taskPriorityLabels: Record<Task["priority"], string> = {
 	LOW: "Low",
 	MEDIUM: "Medium",
@@ -116,6 +117,8 @@ export default function ProjectTasks({
 		useState<Task["priority"]>("MEDIUM");
 	const [editedDueDate, setEditedDueDate] = useState("");
 	const [updating, setUpdating] = useState(false);
+	const [movingTaskId, setMovingTaskId] = useState("");
+	const [statusFeedback, setStatusFeedback] = useState<Feedback | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const [detailFeedback, setDetailFeedback] = useState<Feedback | null>(null);
 	const [deleteFeedback, setDeleteFeedback] = useState<Feedback | null>(null);
@@ -228,9 +231,11 @@ export default function ProjectTasks({
 
 	async function createTask(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (movingTaskId) return;
 		setSubmitting(true);
 		setFeedback(null);
 		setDeleteFeedback(null);
+		setStatusFeedback(null);
 
 		try {
 			const response = await fetch(
@@ -307,8 +312,10 @@ export default function ProjectTasks({
 
 	async function updateTask(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (movingTaskId) return;
 		setUpdating(true);
 		setDetailFeedback(null);
+		setStatusFeedback(null);
 
 		try {
 			const response = await fetch(
@@ -403,6 +410,98 @@ export default function ProjectTasks({
 		}
 	}
 
+	async function moveTask(task: Task, status: Task["status"]) {
+		if (status === task.status || movingTaskId) return;
+
+		setMovingTaskId(task.id);
+		setStatusFeedback(null);
+		if (selectedTaskId === task.id) setDetailFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/projects/${projectId}/tasks/${task.id}`,
+				{
+					method: "PATCH",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ status }),
+				},
+			);
+
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 404) {
+				setStatusFeedback({
+					kind: "error",
+					message:
+						"This task is no longer available. Refreshing the task board.",
+				});
+				await loadTasks();
+				return;
+			}
+			if (!response.ok) {
+				if (response.status >= 500) {
+					setStatusFeedback({
+						kind: "error",
+						message:
+							"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+					});
+					await loadTasks();
+					return;
+				}
+				setStatusFeedback({
+					kind: "error",
+					message: "Nexus could not move this task. Try again later.",
+				});
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (
+				!isTask(payload) ||
+				payload.id !== task.id ||
+				payload.projectId !== projectId ||
+				payload.status !== status
+			) {
+				setStatusFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+				});
+				await loadTasks();
+				return;
+			}
+
+			setTaskState((current) => ({
+				status: "ready",
+				items: current.items.map((item) =>
+					item.id === payload.id ? payload : item,
+				),
+			}));
+			if (selectedTaskId === task.id) {
+				setTaskDetailState({ status: "ready", task: payload });
+				setEditedTitle(payload.title);
+				setEditedStatus(payload.status);
+				setEditedPriority(payload.priority);
+				setEditedDueDate(payload.dueDate ?? "");
+			}
+			setStatusFeedback({
+				kind: "success",
+				message: `Task moved to ${taskStatusLabels[status]}.`,
+			});
+		} catch {
+			setStatusFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+			});
+			await loadTasks();
+		} finally {
+			setMovingTaskId("");
+		}
+	}
+
 	async function deleteTask() {
 		if (taskDetailState.status !== "ready") return;
 
@@ -413,6 +512,7 @@ export default function ProjectTasks({
 
 		setDeleting(true);
 		setDeleteFeedback(null);
+		setStatusFeedback(null);
 
 		try {
 			const response = await fetch(
@@ -485,6 +585,14 @@ export default function ProjectTasks({
 					{deleteFeedback.message}
 				</p>
 			) : null}
+			{statusFeedback ? (
+				<p
+					className={`text-sm ${statusFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+					role={statusFeedback.kind === "error" ? "alert" : "status"}
+				>
+					{statusFeedback.message}
+				</p>
+			) : null}
 
 			{taskState.status === "loading" ? (
 				<p className="text-sm text-slate-300" role="status">
@@ -504,40 +612,110 @@ export default function ProjectTasks({
 						Try again
 					</button>
 				</div>
-			) : taskState.status === "empty" ? (
-				<p className="text-sm text-slate-300" role="status">
-					This project has no tasks yet.
-				</p>
 			) : (
-				<ul className="space-y-2">
-					{taskState.items.map((task) => (
-						<li
-							className="rounded-lg border border-slate-700 px-4 py-3"
-							key={task.id}
-						>
-							<button
-								aria-pressed={selectedTaskId === task.id}
-								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-200" : ""}`}
-								disabled={submitting || updating || deleting}
-								onClick={() => {
-									saveSelectedTaskId(task.id);
-									setSelectedTaskId(task.id);
-									setTaskDetailState({ status: "loading" });
-									setDetailFeedback(null);
-									setDeleteFeedback(null);
-								}}
-								type="button"
+				<div className="grid gap-4 md:grid-cols-3">
+					{taskStatuses.map((status) => {
+						const tasks = taskState.items.filter(
+							(task) => task.status === status,
+						);
+						const headingId = `task-column-${status.toLowerCase()}`;
+
+						return (
+							<section
+								aria-labelledby={headingId}
+								className="min-w-0 rounded-lg border border-slate-700 bg-slate-900/50 p-3"
+								key={status}
 							>
-								<span className="block text-sm font-medium">{task.title}</span>
-								<span className="mt-1 block text-xs text-slate-400">
-									{taskStatusLabels[task.status]} ·{" "}
-									{taskPriorityLabels[task.priority]}
-									{task.dueDate ? ` · Due ${task.dueDate}` : " · No due date"}
-								</span>
-							</button>
-						</li>
-					))}
-				</ul>
+								<h4
+									className="mb-3 flex items-center justify-between font-medium"
+									id={headingId}
+								>
+									<span>{taskStatusLabels[status]}</span>
+									<span
+										aria-hidden="true"
+										className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300"
+									>
+										{tasks.length}
+									</span>
+									<span className="sr-only">
+										{tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+									</span>
+								</h4>
+								{tasks.length === 0 ? (
+									<p className="text-sm text-slate-400">No tasks</p>
+								) : (
+									<ul className="space-y-2">
+										{tasks.map((task) => (
+											<li
+												className="space-y-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-3"
+												key={task.id}
+											>
+												<button
+													aria-pressed={selectedTaskId === task.id}
+													className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-200" : ""}`}
+													disabled={
+														submitting ||
+														updating ||
+														deleting ||
+														Boolean(movingTaskId)
+													}
+													onClick={() => {
+														saveSelectedTaskId(task.id);
+														setSelectedTaskId(task.id);
+														setTaskDetailState({ status: "loading" });
+														setDetailFeedback(null);
+														setDeleteFeedback(null);
+														setStatusFeedback(null);
+													}}
+													type="button"
+												>
+													<span className="block text-left text-sm font-medium">
+														{task.title}
+													</span>
+													<span className="mt-1 block text-left text-xs text-slate-400">
+														{taskPriorityLabels[task.priority]}
+														{task.dueDate
+															? ` · Due ${task.dueDate}`
+															: " · No due date"}
+													</span>
+												</button>
+												<label
+													className="sr-only"
+													htmlFor={`task-status-${task.id}`}
+												>
+													Move {task.title}
+												</label>
+												<select
+													className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+													disabled={
+														submitting ||
+														updating ||
+														deleting ||
+														Boolean(movingTaskId)
+													}
+													id={`task-status-${task.id}`}
+													onChange={(event) =>
+														void moveTask(
+															task,
+															event.target.value as Task["status"],
+														)
+													}
+													value={task.status}
+												>
+													{taskStatuses.map((option) => (
+														<option key={option} value={option}>
+															{taskStatusLabels[option]}
+														</option>
+													))}
+												</select>
+											</li>
+										))}
+									</ul>
+								)}
+							</section>
+						);
+					})}
+				</div>
 			)}
 
 			{taskState.status === "ready" && selectedTaskId ? (
@@ -577,7 +755,9 @@ export default function ProjectTasks({
 								</label>
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									id="edit-task-title"
 									maxLength={200}
 									minLength={1}
@@ -595,7 +775,9 @@ export default function ProjectTasks({
 								</label>
 								<select
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									id="edit-task-status"
 									onChange={(event) =>
 										setEditedStatus(event.target.value as Task["status"])
@@ -616,7 +798,9 @@ export default function ProjectTasks({
 								</label>
 								<select
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									id="edit-task-priority"
 									onChange={(event) =>
 										setEditedPriority(event.target.value as Task["priority"])
@@ -637,7 +821,9 @@ export default function ProjectTasks({
 								</label>
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									id="edit-task-due-date"
 									onChange={(event) => setEditedDueDate(event.target.value)}
 									type="date"
@@ -655,14 +841,18 @@ export default function ProjectTasks({
 							<div className="grid grid-cols-2 gap-3">
 								<button
 									className="rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									type="submit"
 								>
 									{updating ? "Saving…" : "Save task"}
 								</button>
 								<button
 									className="rounded-lg border border-rose-700 px-4 py-3 text-sm font-semibold text-rose-200 disabled:opacity-60"
-									disabled={updating || submitting || deleting}
+									disabled={
+										updating || submitting || deleting || Boolean(movingTaskId)
+									}
 									onClick={() => void deleteTask()}
 									type="button"
 								>
@@ -685,7 +875,8 @@ export default function ProjectTasks({
 						taskState.status === "error" ||
 						submitting ||
 						updating ||
-						deleting
+						deleting ||
+						Boolean(movingTaskId)
 					}
 					id="task-title"
 					maxLength={200}
@@ -707,7 +898,8 @@ export default function ProjectTasks({
 						taskState.status === "loading" ||
 						taskState.status === "error" ||
 						updating ||
-						deleting
+						deleting ||
+						Boolean(movingTaskId)
 					}
 					type="submit"
 				>
