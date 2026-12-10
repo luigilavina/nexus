@@ -7,6 +7,7 @@ import {
 	useState,
 	type FormEvent,
 } from "react";
+import ProjectTasks from "./project-tasks";
 
 interface PublicUser {
 	id: string;
@@ -183,6 +184,14 @@ export default function Home() {
 	const [projectDetailFeedback, setProjectDetailFeedback] =
 		useState<Feedback | null>(null);
 	const projectDetailRequestId = useRef(0);
+
+	const handleSessionExpired = useCallback(() => {
+		setAuth({ status: "signed-out" });
+		setFeedback({
+			kind: "error",
+			message: "Your session expired. Sign in again to continue.",
+		});
+	}, []);
 
 	const loadWorkspaces = useCallback(async () => {
 		const requestId = ++workspaceRequestId.current;
@@ -987,6 +996,14 @@ export default function Home() {
 												Select a project to see its details.
 											</p>
 										)}
+										{projectDetailState.status === "ready" ? (
+											<ProjectTasks
+												key={projectDetailState.project.id}
+												projectId={projectDetailState.project.id}
+												onSessionExpired={handleSessionExpired}
+												workspaceId={selectedWorkspaceId}
+											/>
+										) : null}
 									</section>
 								) : null}
 
