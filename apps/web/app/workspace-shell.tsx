@@ -137,7 +137,11 @@ export default function WorkspaceShell({
 			) : null}
 
 			<div className="flex min-h-screen w-full">
-				<main className="min-w-0 flex-1 px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12">
+				<div
+					aria-hidden="true"
+					className={`hidden shrink-0 transition-[width] duration-200 lg:block ${desktopNavigationVisible ? "w-[286px]" : "w-0"}`}
+				/>
+				<main className="min-h-screen min-w-0 flex-1 px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12">
 					<header className="mb-8 flex items-center justify-between gap-4">
 						<div className="flex min-w-0 items-center gap-3">
 							<button
@@ -188,7 +192,7 @@ export default function WorkspaceShell({
 				<aside
 					id="workspace-sidebar"
 					aria-label={t("Main navigation")}
-					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] shrink-0 flex-col border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:sticky lg:top-0 lg:order-first lg:z-auto lg:h-screen lg:translate-x-0 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full"}`}
+					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] shrink-0 flex-col border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
 				>
 					<div className="flex items-center justify-between px-2">
 						<div className="flex items-center gap-3">
