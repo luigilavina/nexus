@@ -55,6 +55,7 @@ model Workspace {
   memberships WorkspaceMembership[]
   projects    Project[]
   events      CalendarEvent[]
+  tables      CustomTable[]
 
   @@map("workspaces")
 }
@@ -107,4 +108,16 @@ model CalendarEvent {
 
   @@index([workspaceId, eventDate, createdAt])
   @@map("calendar_events")
+}
+
+model CustomTable {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  name        String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@map("custom_tables")
 }

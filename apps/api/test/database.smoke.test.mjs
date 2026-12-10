@@ -253,6 +253,19 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET" },
   );
   assert.equal(unauthenticatedTaskActivity.status, 401);
+  const unauthenticatedTables = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedTables.status, 401);
+  const unauthenticatedTableCreate = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables",
+    {
+      body: { name: "Roadmap" },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedTableCreate.status, 401);
 
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
@@ -272,6 +285,59 @@ test("registration, authentication, and private workspace authorization are enfo
   const workspace = await workspaceResponse.json();
   assert.equal(workspace.name, "Private integration workspace");
   assert.ok(workspace.id);
+
+  const workspaceTablesPath = `/workspaces/${workspace.id}/tables`;
+  const invalidTableName = await request(workspaceTablesPath, {
+    body: { name: "   " },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidTableName.status, 400);
+  const oversizedTableName = await request(workspaceTablesPath, {
+    body: { name: "T".repeat(101) },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedTableName.status, 400);
+  const extraTableField = await request(workspaceTablesPath, {
+    body: { name: "Roadmap", columns: [] },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraTableField.status, 400);
+
+  const createdTableResponse = await request(workspaceTablesPath, {
+    body: { name: "  Roadmap  " },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(createdTableResponse.status, 201);
+  const createdTable = await createdTableResponse.json();
+  assert.equal(createdTable.name, "Roadmap");
+  assert.equal(createdTable.workspaceId, workspace.id);
+  assert.ok(createdTable.id);
+  assert.ok(createdTable.createdAt);
+  assert.equal(createdTable.createdAt, createdTable.updatedAt);
+
+  const secondTableResponse = await request(workspaceTablesPath, {
+    body: { name: "Goals" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(secondTableResponse.status, 201);
+  const secondTable = await secondTableResponse.json();
+
+  const listedTablesResponse = await request(workspaceTablesPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(listedTablesResponse.status, 200);
+  const expectedTableOrder = [createdTable, secondTable].sort(
+    (left, right) =>
+      left.createdAt.localeCompare(right.createdAt) ||
+      left.id.localeCompare(right.id),
+  );
+  assert.deepEqual(await listedTablesResponse.json(), expectedTableOrder);
 
   const unauthenticatedRead = await request(`/workspaces/${workspace.id}`, {
     method: "GET",
@@ -361,6 +427,17 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: otherCookie },
   );
   assert.equal(nonMemberTaskActivity.status, 404);
+  const nonMemberTables = await request(workspaceTablesPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberTables.status, 404);
+  const nonMemberTableCreate = await request(workspaceTablesPath, {
+    body: { name: "Private" },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberTableCreate.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
@@ -1279,6 +1356,18 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: ownerCookie },
   );
   assert.equal(deletedProjectRead.status, 404);
+
+  const cascadeWorkspace = await prisma.workspace.create({
+    data: { name: "Custom table cascade fixture" },
+  });
+  const cascadeTable = await prisma.customTable.create({
+    data: { workspaceId: cascadeWorkspace.id, name: "Temporary" },
+  });
+  await prisma.workspace.delete({ where: { id: cascadeWorkspace.id } });
+  assert.equal(
+    await prisma.customTable.findUnique({ where: { id: cascadeTable.id } }),
+    null,
+  );
 
   const logout = await request("/auth/logout", {
     method: "POST",
