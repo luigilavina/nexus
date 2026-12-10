@@ -54,6 +54,7 @@ model Workspace {
   createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   memberships WorkspaceMembership[]
   projects    Project[]
+  events      CalendarEvent[]
 
   @@map("workspaces")
 }
@@ -94,4 +95,16 @@ model Task {
 
   @@index([projectId, createdAt])
   @@map("tasks")
+}
+
+model CalendarEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  title       String
+  eventDate   DateTime  @map("event_date") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, eventDate, createdAt])
+  @@map("calendar_events")
 }

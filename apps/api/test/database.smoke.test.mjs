@@ -341,6 +341,93 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(nonMemberRead.status, 404);
 
+  const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
+  const unauthenticatedEvents = await request(workspaceEventsPath, {
+    method: "GET",
+  });
+  assert.equal(unauthenticatedEvents.status, 401);
+  const unauthenticatedEventCreate = await request(workspaceEventsPath, {
+    body: { title: "Planning", eventDate: "2026-12-12" },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedEventCreate.status, 401);
+
+  const invalidEventDate = await request(workspaceEventsPath, {
+    body: { title: "Invalid date", eventDate: "2026-02-30" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidEventDate.status, 400);
+  const invalidEventTitle = await request(workspaceEventsPath, {
+    body: { title: "   ", eventDate: "2026-12-12" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidEventTitle.status, 400);
+  const oversizedEventTitle = await request(workspaceEventsPath, {
+    body: { title: "E".repeat(101), eventDate: "2026-12-12" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedEventTitle.status, 400);
+  const extraEventField = await request(workspaceEventsPath, {
+    body: {
+      title: "Planning",
+      eventDate: "2026-12-12",
+      ownerId: responseUser.id,
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraEventField.status, 400);
+
+  const laterEventResponse = await request(workspaceEventsPath, {
+    body: { title: "  Planning  ", eventDate: "2026-12-12" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(laterEventResponse.status, 201);
+  const laterEvent = await laterEventResponse.json();
+  assert.equal(laterEvent.title, "Planning");
+  assert.equal(laterEvent.eventDate, "2026-12-12");
+  assert.equal(laterEvent.workspaceId, workspace.id);
+
+  const earlierEventResponse = await request(workspaceEventsPath, {
+    body: { title: "Kickoff", eventDate: "2026-12-09" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(earlierEventResponse.status, 201);
+  const earlierEvent = await earlierEventResponse.json();
+  assert.equal(earlierEvent.eventDate, "2026-12-09");
+
+  const listedEventsResponse = await request(workspaceEventsPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(listedEventsResponse.status, 200);
+  const listedEvents = await listedEventsResponse.json();
+  assert.deepEqual(
+    listedEvents.map((event) => event.id),
+    [earlierEvent.id, laterEvent.id],
+  );
+  assert.deepEqual(
+    listedEvents.map((event) => event.eventDate),
+    ["2026-12-09", "2026-12-12"],
+  );
+
+  const nonMemberEvents = await request(workspaceEventsPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberEvents.status, 404);
+  const nonMemberEventCreate = await request(workspaceEventsPath, {
+    body: { title: "Private event", eventDate: "2026-12-12" },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberEventCreate.status, 404);
+
   const emptyWorkspaceList = await request("/workspaces", {
     method: "GET",
     cookie: otherCookie,
@@ -378,15 +465,12 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(project.name, "First project");
   assert.equal(project.workspaceId, workspace.id);
 
-  const invalidProject = await request(
-    `/workspaces/${workspace.id}/projects`,
-    {
-      method: "POST",
-      body: { name: "   " },
-      cookie: ownerCookie,
-      origin: "http://localhost:3000",
-    },
-  );
+  const invalidProject = await request(`/workspaces/${workspace.id}/projects`, {
+    method: "POST",
+    body: { name: "   " },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
   assert.equal(invalidProject.status, 400);
 
   const unauthenticatedProjectRead = await request(
