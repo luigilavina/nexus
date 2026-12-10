@@ -7,7 +7,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { filterTableRows } from "./workspace-table-row-filtering";
+import {
+	filterTableRows,
+	filterTableRowsByTypedValue,
+	type TypedRowFilter,
+} from "./workspace-table-row-filtering";
 import {
 	type ColumnType,
 	type RowSort,
@@ -102,6 +106,11 @@ export default function WorkspaceTableRows({
 	const [editingRowId, setEditingRowId] = useState<string | null>(null);
 	const [rowSort, setRowSort] = useState<RowSort | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
+	const [typedFilterColumnId, setTypedFilterColumnId] = useState("");
+	const [typedFilterInput, setTypedFilterInput] = useState("");
+	const [activeTypedFilter, setActiveTypedFilter] =
+		useState<TypedRowFilter | null>(null);
+	const [filterFeedback, setFilterFeedback] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
@@ -146,6 +155,10 @@ export default function WorkspaceTableRows({
 		setEditingRowId(null);
 		setRowSort(null);
 		setSearchQuery("");
+		setTypedFilterColumnId("");
+		setTypedFilterInput("");
+		setActiveTypedFilter(null);
+		setFilterFeedback(null);
 		setFeedback(null);
 		void loadRows();
 		return () => {
@@ -154,7 +167,18 @@ export default function WorkspaceTableRows({
 	}, [loadRows]);
 
 	const filteredRows = filterTableRows(rows, columns, searchQuery);
-	const displayedRows = sortTableRows(filteredRows, columns, rowSort);
+	const typedFilteredRows = filterTableRowsByTypedValue(
+		filteredRows,
+		columns,
+		activeTypedFilter,
+	);
+	const displayedRows = sortTableRows(typedFilteredRows, columns, rowSort);
+	const typedFilterColumn = columns.find(
+		(column) => column.id === typedFilterColumnId,
+	);
+	const typedFilterColumns = columns.filter((column) => column.type !== "TEXT");
+	const hasActiveFilter =
+		searchQuery.trim() !== "" || activeTypedFilter !== null;
 
 	function toggleSort(columnId: string) {
 		setRowSort((current) =>
@@ -166,6 +190,41 @@ export default function WorkspaceTableRows({
 					}
 				: { columnId, direction: "ascending" },
 		);
+	}
+
+	function applyTypedFilter(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!typedFilterColumn || typedFilterColumn.type === "TEXT") return;
+
+		let value: string | number | boolean = typedFilterInput;
+		if (typedFilterColumn.type === "NUMBER") {
+			const number = Number(typedFilterInput);
+			if (typedFilterInput.trim() === "" || !Number.isFinite(number)) {
+				setFilterFeedback("Enter a finite number to filter this column.");
+				return;
+			}
+			value = number;
+		} else if (typedFilterColumn.type === "DATE") {
+			if (!isCalendarDate(typedFilterInput)) {
+				setFilterFeedback("Enter a valid date to filter this column.");
+				return;
+			}
+		} else {
+			if (typedFilterInput !== "true" && typedFilterInput !== "false") {
+				setFilterFeedback("Choose true or false to filter this column.");
+				return;
+			}
+			value = typedFilterInput === "true";
+		}
+
+		setActiveTypedFilter({ columnId: typedFilterColumn.id, value });
+		setFilterFeedback(null);
+	}
+
+	function clearTypedFilter() {
+		setActiveTypedFilter(null);
+		setTypedFilterInput("");
+		setFilterFeedback(null);
 	}
 
 	async function saveRow(event: FormEvent<HTMLFormElement>) {
@@ -363,6 +422,7 @@ export default function WorkspaceTableRows({
 			if (rows.length === 1) {
 				setRowSort(null);
 				setSearchQuery("");
+				clearTypedFilter();
 			}
 			if (editingRowId === rowId) cancelEdit();
 			setFeedback({ kind: "success", message: "Row deleted." });
@@ -441,12 +501,121 @@ export default function WorkspaceTableRows({
 							) : null}
 						</div>
 					) : null}
-					{searchQuery.trim() && filteredRows.length === 0 ? (
+					{typedFilterColumns.length > 0 ? (
+						<div className="space-y-2">
+							<form
+								className="flex flex-col gap-2 sm:flex-row sm:items-end"
+								onSubmit={applyTypedFilter}
+							>
+								<div className="flex min-w-0 flex-1 flex-col gap-1">
+									<label
+										className="text-sm font-medium"
+										htmlFor="typed-filter-column"
+									>
+										Filter by column
+									</label>
+									<select
+										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+										id="typed-filter-column"
+										onChange={(event) => {
+											setTypedFilterColumnId(event.target.value);
+											setTypedFilterInput("");
+											setFilterFeedback(null);
+										}}
+										value={typedFilterColumnId}
+									>
+										<option value="">Choose a column</option>
+										{typedFilterColumns.map((column) => (
+											<option key={column.id} value={column.id}>
+												{column.name} ({column.type.toLowerCase()})
+											</option>
+										))}
+									</select>
+								</div>
+								{typedFilterColumn ? (
+									<div className="flex min-w-0 flex-1 flex-col gap-1">
+										<label
+											className="text-sm font-medium"
+											htmlFor="typed-filter-value"
+										>
+											Match value
+										</label>
+										{typedFilterColumn.type === "BOOLEAN" ? (
+											<select
+												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												id="typed-filter-value"
+												onChange={(event) =>
+													setTypedFilterInput(event.target.value)
+												}
+												value={typedFilterInput}
+											>
+												<option value="">Choose true or false</option>
+												<option value="true">True</option>
+												<option value="false">False</option>
+											</select>
+										) : (
+											<input
+												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												id="typed-filter-value"
+												onChange={(event) =>
+													setTypedFilterInput(event.target.value)
+												}
+												step={
+													typedFilterColumn.type === "NUMBER"
+														? "any"
+														: undefined
+												}
+												type={
+													typedFilterColumn.type === "NUMBER"
+														? "number"
+														: "date"
+												}
+												value={typedFilterInput}
+											/>
+										)}
+									</div>
+								) : null}
+								<button
+									className="rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
+									disabled={!typedFilterColumn}
+									type="submit"
+								>
+									Apply filter
+								</button>
+							</form>
+							{activeTypedFilter ? (
+								<div className="flex flex-wrap items-center gap-3">
+									<p className="text-sm text-slate-300" role="status">
+										Typed filter active on{" "}
+										{
+											columns.find(
+												(column) => column.id === activeTypedFilter.columnId,
+											)?.name
+										}
+										.
+									</p>
+									<button
+										className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+										onClick={clearTypedFilter}
+										type="button"
+									>
+										Clear typed filter
+									</button>
+								</div>
+							) : null}
+							{filterFeedback ? (
+								<p className="text-sm text-rose-200" role="alert">
+									{filterFeedback}
+								</p>
+							) : null}
+						</div>
+					) : null}
+					{hasActiveFilter && typedFilteredRows.length === 0 ? (
 						<p
 							className="rounded-lg border border-slate-700 px-3 py-4 text-sm text-slate-300"
 							role="status"
 						>
-							No rows match this filter.
+							No rows match these filters.
 						</p>
 					) : (
 						<div className="overflow-x-auto rounded-lg border border-slate-700">
