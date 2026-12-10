@@ -16,8 +16,23 @@ type CustomTable = {
 	updatedAt: string;
 };
 
-type LoadStatus = "loading" | "ready" | "error";
+type ColumnType = "TEXT" | "NUMBER" | "DATE" | "BOOLEAN";
+type CustomTableColumn = {
+	id: string;
+	tableId: string;
+	name: string;
+	type: ColumnType;
+	createdAt: string;
+};
+
+type LoadStatus = "idle" | "loading" | "ready" | "error";
 type Feedback = { kind: "error" | "success"; message: string };
+const columnTypes: { value: ColumnType; label: string }[] = [
+	{ value: "TEXT", label: "Text" },
+	{ value: "NUMBER", label: "Number" },
+	{ value: "DATE", label: "Date" },
+	{ value: "BOOLEAN", label: "Boolean" },
+];
 
 type Props = {
 	workspaceId: string;
@@ -50,16 +65,49 @@ function compareTables(left: CustomTable, right: CustomTable): number {
 	);
 }
 
+function isTableColumn(
+	value: unknown,
+	tableId: string,
+): value is CustomTableColumn {
+	if (typeof value !== "object" || value === null) return false;
+	const column = value as Record<string, unknown>;
+	return (
+		typeof column.id === "string" &&
+		column.tableId === tableId &&
+		typeof column.name === "string" &&
+		typeof column.createdAt === "string" &&
+		columnTypes.some(({ value: type }) => column.type === type)
+	);
+}
+
+function compareColumns(
+	left: CustomTableColumn,
+	right: CustomTableColumn,
+): number {
+	return (
+		left.createdAt.localeCompare(right.createdAt) ||
+		left.id.localeCompare(right.id)
+	);
+}
+
 export default function WorkspaceCustomTables({
 	workspaceId,
 	onSessionExpired,
 }: Props) {
 	const [tables, setTables] = useState<CustomTable[]>([]);
 	const [status, setStatus] = useState<LoadStatus>("loading");
+	const [selectedTableId, setSelectedTableId] = useState("");
+	const [columns, setColumns] = useState<CustomTableColumn[]>([]);
+	const [columnsStatus, setColumnsStatus] = useState<LoadStatus>("idle");
+	const [columnName, setColumnName] = useState("");
+	const [columnType, setColumnType] = useState<ColumnType>("TEXT");
+	const [columnSubmitting, setColumnSubmitting] = useState(false);
+	const [columnFeedback, setColumnFeedback] = useState<Feedback | null>(null);
 	const [name, setName] = useState("");
 	const [submitting, setSubmitting] = useState(false);
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
 	const requestId = useRef(0);
+	const columnsRequestId = useRef(0);
 
 	const loadTables = useCallback(async () => {
 		const currentRequestId = ++requestId.current;
@@ -91,12 +139,62 @@ export default function WorkspaceCustomTables({
 		}
 	}, [onSessionExpired, workspaceId]);
 
+	const loadColumns = useCallback(async () => {
+		if (!selectedTableId) {
+			setColumns([]);
+			setColumnsStatus("idle");
+			return;
+		}
+
+		const currentRequestId = ++columnsRequestId.current;
+		const tableId = selectedTableId;
+		setColumnsStatus("loading");
+		setColumnFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${tableId}/columns`,
+				{ credentials: "include", cache: "no-store" },
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (!response.ok) throw new Error("Table columns lookup failed.");
+
+			const payload: unknown = await response.json();
+			if (
+				!Array.isArray(payload) ||
+				!payload.every((column) => isTableColumn(column, tableId))
+			) {
+				throw new Error("Table columns response was invalid.");
+			}
+			if (currentRequestId !== columnsRequestId.current) {
+				return;
+			}
+
+			setColumns([...payload].sort(compareColumns));
+			setColumnsStatus("ready");
+		} catch {
+			if (currentRequestId === columnsRequestId.current) {
+				setColumnsStatus("error");
+			}
+		}
+	}, [onSessionExpired, selectedTableId, workspaceId]);
+
 	useEffect(() => {
 		void loadTables();
 		return () => {
 			requestId.current += 1;
+			columnsRequestId.current += 1;
 		};
 	}, [loadTables]);
+
+	useEffect(() => {
+		setColumns([]);
+		setColumnName("");
+		setColumnFeedback(null);
+		void loadColumns();
+	}, [loadColumns]);
 
 	async function createTable(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -177,6 +275,90 @@ export default function WorkspaceCustomTables({
 		}
 	}
 
+	async function createColumn(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const trimmedName = columnName.trim();
+		if (
+			trimmedName.length < 1 ||
+			trimmedName.length > 100 ||
+			!columnTypes.some(({ value }) => value === columnType)
+		) {
+			setColumnFeedback({
+				kind: "error",
+				message:
+					"Enter a column name from 1 to 100 characters and a supported type.",
+			});
+			return;
+		}
+
+		setColumnSubmitting(true);
+		setColumnFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${selectedTableId}/columns`,
+				{
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ name: trimmedName, type: columnType }),
+				},
+			);
+
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 400) {
+				setColumnFeedback({
+					kind: "error",
+					message: "Check the column name and type, then try again.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				setColumnFeedback({
+					kind: "error",
+					message: "This table is no longer available in this workspace.",
+				});
+				return;
+			}
+			if (!response.ok) {
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+				});
+				await loadColumns();
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (!isTableColumn(payload, selectedTableId)) {
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+				});
+				await loadColumns();
+				return;
+			}
+
+			setColumns((current) => [...current, payload].sort(compareColumns));
+			setColumnsStatus("ready");
+			setColumnName("");
+			setColumnFeedback({ kind: "success", message: "Column created." });
+		} catch {
+			setColumnFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+			});
+			await loadColumns();
+		} finally {
+			setColumnSubmitting(false);
+		}
+	}
+
 	return (
 		<section
 			aria-labelledby="workspace-tables-heading"
@@ -217,7 +399,20 @@ export default function WorkspaceCustomTables({
 							className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
 							key={table.id}
 						>
-							{table.name}
+							<button
+								aria-pressed={selectedTableId === table.id}
+								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${selectedTableId === table.id ? "font-semibold text-emerald-200" : ""}`}
+								disabled={columnSubmitting}
+								onClick={() => {
+									if (table.id !== selectedTableId) {
+										columnsRequestId.current += 1;
+									}
+									setSelectedTableId(table.id);
+								}}
+								type="button"
+							>
+								{table.name}
+							</button>
 						</li>
 					))}
 				</ul>
@@ -258,6 +453,123 @@ export default function WorkspaceCustomTables({
 					{submitting ? "Creating table…" : "Create table"}
 				</button>
 			</form>
+
+			{selectedTableId ? (
+				<section
+					aria-labelledby="workspace-table-columns-heading"
+					className="mt-5 border-t border-slate-700 pt-4"
+				>
+					<h3 className="font-medium" id="workspace-table-columns-heading">
+						Columns for{" "}
+						{tables.find((table) => table.id === selectedTableId)?.name}
+					</h3>
+					{columnsStatus === "loading" ? (
+						<p className="mt-3 text-sm text-slate-300" role="status">
+							Loading columns…
+						</p>
+					) : columnsStatus === "error" ? (
+						<div className="mt-3 space-y-3" role="alert">
+							<p className="text-sm text-rose-200">
+								Nexus could not load these columns. Check table access or your
+								connection, then try again.
+							</p>
+							<button
+								className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+								onClick={() => void loadColumns()}
+								type="button"
+							>
+								Try again
+							</button>
+						</div>
+					) : columnsStatus === "ready" && columns.length === 0 ? (
+						<p className="mt-3 text-sm text-slate-300" role="status">
+							This table has no columns yet.
+						</p>
+					) : columnsStatus === "ready" ? (
+						<ul aria-label="Table columns" className="mt-3 space-y-2">
+							{columns.map((column) => (
+								<li
+									className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 px-4 py-3 text-sm"
+									key={column.id}
+								>
+									<span>{column.name}</span>
+									<span className="text-slate-300">{column.type}</span>
+								</li>
+							))}
+						</ul>
+					) : null}
+
+					<form className="mt-4 space-y-3" onSubmit={createColumn}>
+						<div className="grid gap-3 sm:grid-cols-2">
+							<div>
+								<label
+									className="sr-only"
+									htmlFor="workspace-table-column-name"
+								>
+									Column name
+								</label>
+								<input
+									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									disabled={columnsStatus === "loading" || columnSubmitting}
+									id="workspace-table-column-name"
+									maxLength={100}
+									minLength={1}
+									onChange={(event) => setColumnName(event.target.value)}
+									placeholder="Column name"
+									required
+									value={columnName}
+								/>
+							</div>
+							<div>
+								<label
+									className="sr-only"
+									htmlFor="workspace-table-column-type"
+								>
+									Column type
+								</label>
+								<select
+									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									disabled={columnsStatus === "loading" || columnSubmitting}
+									id="workspace-table-column-type"
+									onChange={(event) =>
+										setColumnType(event.target.value as ColumnType)
+									}
+									value={columnType}
+								>
+									{columnTypes.map(({ value, label }) => (
+										<option key={value} value={value}>
+											{label}
+										</option>
+									))}
+								</select>
+							</div>
+						</div>
+						{columnFeedback ? (
+							<p
+								className={
+									columnFeedback.kind === "error"
+										? "text-sm text-rose-200"
+										: "text-sm text-emerald-200"
+								}
+								role={columnFeedback.kind === "error" ? "alert" : "status"}
+							>
+								{columnFeedback.message}
+							</p>
+						) : null}
+						<button
+							className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
+							disabled={
+								columnsStatus === "loading" ||
+								columnsStatus === "error" ||
+								columnSubmitting
+							}
+							type="submit"
+						>
+							{columnSubmitting ? "Creating column…" : "Add column"}
+						</button>
+					</form>
+				</section>
+			) : null}
 		</section>
 	);
 }
