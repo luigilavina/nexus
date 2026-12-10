@@ -248,6 +248,11 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET" },
   );
   assert.equal(unauthenticatedTaskAnalytics.status, 401);
+  const unauthenticatedTaskActivity = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/analytics/tasks/activity",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedTaskActivity.status, 401);
 
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
@@ -351,6 +356,11 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: otherCookie },
   );
   assert.equal(nonMemberTaskAnalytics.status, 404);
+  const nonMemberTaskActivity = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(nonMemberTaskActivity.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
@@ -724,6 +734,44 @@ test("registration, authentication, and private workspace authorization are enfo
     completionRate: 33.3,
     overdueTasks: 1,
   });
+  const taskActivityResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(taskActivityResponse.status, 200);
+  const taskActivity = await taskActivityResponse.json();
+  const nowUtc = new Date();
+  const currentMonth = nowUtc.toISOString().slice(0, 7);
+  const previousMonth = new Date(
+    Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth() - 1, 1),
+  )
+    .toISOString()
+    .slice(0, 7);
+  const lastReportedMonth = taskActivity.at(-1)?.month;
+  assert.ok([currentMonth, previousMonth].includes(lastReportedMonth));
+  const reportedEnd = new Date(`${lastReportedMonth}-01T00:00:00.000Z`);
+  const expectedMonths = Array.from({ length: 12 }, (_, index) => {
+    const month = new Date(
+      Date.UTC(
+        reportedEnd.getUTCFullYear(),
+        reportedEnd.getUTCMonth() - 11 + index,
+        1,
+      ),
+    );
+    return month.toISOString().slice(0, 7);
+  });
+  assert.deepEqual(
+    taskActivity.map(({ month }) => month),
+    expectedMonths,
+  );
+  assert.deepEqual(Object.keys(taskActivity[0]).sort(), [
+    "createdTasks",
+    "month",
+  ]);
+  assert.equal(
+    taskActivity.reduce((total, item) => total + item.createdTasks, 0),
+    3,
+  );
   const wrongProjectTaskRead = await request(
     `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${task.id}`,
     { method: "GET", cookie: ownerCookie },
@@ -927,6 +975,14 @@ test("registration, authentication, and private workspace authorization are enfo
     completionRate: 0,
     overdueTasks: 0,
   });
+  const emptyTaskActivityResponse = await request(
+    `/workspaces/${otherWorkspace.id}/analytics/tasks/activity`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(emptyTaskActivityResponse.status, 200);
+  const emptyTaskActivity = await emptyTaskActivityResponse.json();
+  assert.equal(emptyTaskActivity.length, 12);
+  assert.ok(emptyTaskActivity.every(({ createdTasks }) => createdTasks === 0));
   const ownerWorkspaceListAfterOtherCreation = await request("/workspaces", {
     method: "GET",
     cookie: ownerCookie,
@@ -971,6 +1027,18 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(otherTaskResponse.status, 201);
+  const isolatedTaskActivityResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(isolatedTaskActivityResponse.status, 200);
+  assert.equal(
+    (await isolatedTaskActivityResponse.json()).reduce(
+      (total, item) => total + item.createdTasks,
+      0,
+    ),
+    4,
+  );
   const isolatedTaskAnalyticsResponse = await request(
     `/workspaces/${workspace.id}/analytics/tasks`,
     { method: "GET", cookie: ownerCookie },
