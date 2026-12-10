@@ -6,6 +6,13 @@ import {
 	type TableColumn,
 	type TableRow,
 } from "./workspace-table-row-sorting.ts";
+import {
+	getTableCellDisplayValue,
+	getWritableColumns,
+	hasValidFormulaErrors,
+	isFormulaColumn,
+	isFormulaErrorMap,
+} from "./workspace-table-formula-display.ts";
 
 const columns: TableColumn[] = [
 	{ id: "text", name: "Text", type: "TEXT" },
@@ -94,4 +101,53 @@ test("clearing the sort returns the original row order", () => {
 		"second",
 		"first",
 	]);
+});
+
+test("identifies computed columns and displays computed results as read-only values", () => {
+	const formulaColumn: TableColumn = {
+		id: "total",
+		name: "Total",
+		type: "NUMBER",
+		formula: "@number * 2",
+	};
+	const inputColumn = columns[1];
+	const result = row("with-result", { total: 20 });
+	const blank = row("blank", {});
+
+	assert.equal(isFormulaColumn(formulaColumn), true);
+	assert.equal(isFormulaColumn(inputColumn), false);
+	assert.deepEqual(getWritableColumns([...columns, formulaColumn]), columns);
+	assert.equal(getTableCellDisplayValue(formulaColumn, result), "20");
+	assert.equal(getTableCellDisplayValue(formulaColumn, blank), "—");
+	assert.equal(
+		getTableCellDisplayValue(inputColumn, row("input", { number: 4 })),
+		"4",
+	);
+});
+
+test("displays only stable formula errors and validates their column IDs", () => {
+	const formulaColumn: TableColumn = {
+		id: "total",
+		name: "Total",
+		type: "NUMBER",
+		formula: "@number / 0",
+	};
+	const formulaRow: TableRow = {
+		...row("error", {}),
+		formulaErrors: { total: "#DIV/0!" },
+	};
+
+	assert.equal(getTableCellDisplayValue(formulaColumn, formulaRow), "#DIV/0!");
+	assert.equal(
+		isFormulaErrorMap(formulaRow.formulaErrors, [formulaColumn]),
+		true,
+	);
+	assert.equal(
+		isFormulaErrorMap({ total: "internal error" }, [formulaColumn]),
+		false,
+	);
+	assert.equal(isFormulaErrorMap({ number: "#NUM!" }, [formulaColumn]), false);
+	assert.equal(hasValidFormulaErrors(undefined, [formulaColumn]), true);
+	assert.equal(hasValidFormulaErrors({}, [formulaColumn]), true);
+	assert.equal(hasValidFormulaErrors(null, [formulaColumn]), false);
 });

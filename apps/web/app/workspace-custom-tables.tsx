@@ -23,6 +23,7 @@ type CustomTableColumn = {
 	tableId: string;
 	name: string;
 	type: ColumnType;
+	formula?: string | null;
 	createdAt: string;
 };
 
@@ -77,6 +78,9 @@ function isTableColumn(
 		column.tableId === tableId &&
 		typeof column.name === "string" &&
 		typeof column.createdAt === "string" &&
+		(column.formula === undefined ||
+			column.formula === null ||
+			typeof column.formula === "string") &&
 		columnTypes.some(({ value: type }) => column.type === type)
 	);
 }
@@ -497,7 +501,11 @@ export default function WorkspaceCustomTables({
 									key={column.id}
 								>
 									<span>{column.name}</span>
-									<span className="text-slate-300">{column.type}</span>
+									<span className="text-slate-300">
+										{column.formula
+											? `${column.type} · Formula · read-only`
+											: column.type}
+									</span>
 								</li>
 							))}
 						</ul>
