@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import ProjectTasks from "./project-tasks";
+import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 
 interface PublicUser {
@@ -869,6 +870,16 @@ export default function Home() {
 								(projectState.status === "ready" ||
 									projectState.status === "empty") ? (
 									<WorkspaceTaskDashboard
+										key={selectedWorkspaceId}
+										workspaceId={selectedWorkspaceId}
+										projects={projectState.items}
+										onSessionExpired={handleSessionExpired}
+									/>
+								) : null}
+								{selectedWorkspaceId &&
+								(projectState.status === "ready" ||
+									projectState.status === "empty") ? (
+									<WorkspaceTaskCalendar
 										key={selectedWorkspaceId}
 										workspaceId={selectedWorkspaceId}
 										projects={projectState.items}

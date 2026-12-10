@@ -1,0 +1,297 @@
+﻿"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+type Task = {
+	id: string;
+	projectId: string;
+	title: string;
+	dueDate: string | null;
+};
+
+type Project = { id: string; name: string };
+type LoadStatus = "idle" | "loading" | "ready" | "error";
+
+type Props = {
+	workspaceId: string;
+	projects: Project[];
+	onSessionExpired: () => void;
+};
+
+const API_BASE_URL = (
+	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
+).replace(/\/+$/, "");
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const calendarDateFormatter = new Intl.DateTimeFormat("en-US", {
+	month: "long",
+	day: "numeric",
+	year: "numeric",
+	timeZone: "UTC",
+});
+const monthFormatter = new Intl.DateTimeFormat("en-US", {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
+function isCalendarDate(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!match) return false;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return (
+		date.getUTCFullYear() === year &&
+		date.getUTCMonth() === month - 1 &&
+		date.getUTCDate() === day
+	);
+}
+
+function isTaskForProject(value: unknown, projectId: string): value is Task {
+	if (typeof value !== "object" || value === null) return false;
+	const task = value as Record<string, unknown>;
+	return (
+		typeof task.id === "string" &&
+		task.projectId === projectId &&
+		typeof task.title === "string" &&
+		(task.dueDate === null || isCalendarDate(task.dueDate))
+	);
+}
+
+function toDateKey(date: Date): string {
+	return date.toISOString().slice(0, 10);
+}
+
+export default function WorkspaceTaskCalendar({
+	workspaceId,
+	projects,
+	onSessionExpired,
+}: Props) {
+	const [isOpen, setIsOpen] = useState(false);
+	const [loadStatus, setLoadStatus] = useState<LoadStatus>("idle");
+	const [tasks, setTasks] = useState<Task[]>([]);
+	const [visibleMonth, setVisibleMonth] = useState(() => {
+		const today = new Date();
+		return { year: today.getFullYear(), month: today.getMonth() };
+	});
+	const requestId = useRef(0);
+
+	const loadTasks = useCallback(async () => {
+		const currentRequestId = ++requestId.current;
+		setLoadStatus("loading");
+		let sessionExpired = false;
+
+		try {
+			const taskLists = await Promise.all(
+				projects.map(async (project) => {
+					const response = await fetch(
+						`${API_BASE_URL}/workspaces/${workspaceId}/projects/${project.id}/tasks`,
+						{ credentials: "include", cache: "no-store" },
+					);
+
+					if (response.status === 401) {
+						if (!sessionExpired) {
+							sessionExpired = true;
+							onSessionExpired();
+						}
+						throw new Error("Session expired.");
+					}
+					if (!response.ok) throw new Error("Task lookup failed.");
+
+					const payload: unknown = await response.json();
+					if (
+						!Array.isArray(payload) ||
+						!payload.every((task) => isTaskForProject(task, project.id))
+					) {
+						throw new Error("Task response was invalid.");
+					}
+					return payload as Task[];
+				}),
+			);
+
+			if (currentRequestId !== requestId.current) return;
+			setTasks(taskLists.flat());
+			setLoadStatus("ready");
+		} catch {
+			if (currentRequestId === requestId.current && !sessionExpired) {
+				setLoadStatus("error");
+			}
+		}
+	}, [onSessionExpired, projects, workspaceId]);
+
+	useEffect(() => {
+		if (isOpen) void loadTasks();
+		return () => {
+			requestId.current += 1;
+		};
+	}, [isOpen, loadTasks]);
+
+	const projectNames = useMemo(
+		() => new Map(projects.map((project) => [project.id, project.name])),
+		[projects],
+	);
+	const monthStart = new Date(
+		Date.UTC(visibleMonth.year, visibleMonth.month, 1),
+	);
+	const monthPrefix = `${visibleMonth.year}-${String(visibleMonth.month + 1).padStart(2, "0")}`;
+	const firstDayOffset = (monthStart.getUTCDay() + 6) % 7;
+	const daysInMonth = new Date(
+		Date.UTC(visibleMonth.year, visibleMonth.month + 1, 0),
+	).getUTCDate();
+	const cellCount = Math.ceil((firstDayOffset + daysInMonth) / 7) * 7;
+	const firstCell = new Date(
+		Date.UTC(visibleMonth.year, visibleMonth.month, 1 - firstDayOffset),
+	);
+	const calendarDays = Array.from({ length: cellCount }, (_, index) => {
+		const date = new Date(firstCell);
+		date.setUTCDate(firstCell.getUTCDate() + index);
+		return toDateKey(date);
+	});
+	const tasksByDate = useMemo(() => {
+		const byDate = new Map<string, Task[]>();
+		for (const task of tasks) {
+			if (!task.dueDate?.startsWith(`${monthPrefix}-`)) continue;
+			const dayTasks = byDate.get(task.dueDate) ?? [];
+			dayTasks.push(task);
+			byDate.set(task.dueDate, dayTasks);
+		}
+		for (const dayTasks of byDate.values()) {
+			dayTasks.sort((first, second) => first.title.localeCompare(second.title));
+		}
+		return byDate;
+	}, [monthPrefix, tasks]);
+	const monthTitle = monthFormatter.format(monthStart);
+
+	function changeMonth(offset: number) {
+		const nextMonth = new Date(
+			Date.UTC(visibleMonth.year, visibleMonth.month + offset, 1),
+		);
+		setVisibleMonth({
+			year: nextMonth.getUTCFullYear(),
+			month: nextMonth.getUTCMonth(),
+		});
+	}
+
+	return (
+		<details
+			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+			open={isOpen}
+			onToggle={(event) => setIsOpen(event.currentTarget.open)}
+		>
+			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+				Workspace calendar
+			</summary>
+			<div className="mt-4 space-y-4">
+				<div className="flex items-center justify-between gap-3">
+					<button
+						aria-label="Previous month"
+						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+						onClick={() => changeMonth(-1)}
+						type="button"
+					>
+						Previous
+					</button>
+					<h3 aria-live="polite" className="font-medium">
+						{monthTitle}
+					</h3>
+					<button
+						aria-label="Next month"
+						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+						onClick={() => changeMonth(1)}
+						type="button"
+					>
+						Next
+					</button>
+				</div>
+				{loadStatus === "loading" ? (
+					<p className="text-sm text-slate-300" role="status">
+						Loading calendar tasksâ€¦
+					</p>
+				) : loadStatus === "error" ? (
+					<div className="space-y-3" role="alert">
+						<p className="text-sm text-rose-200">
+							Nexus could not load calendar tasks. Check your connection and try
+							again.
+						</p>
+						<button
+							className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+							onClick={() => void loadTasks()}
+							type="button"
+						>
+							Try again
+						</button>
+					</div>
+				) : (
+					<>
+						{loadStatus === "ready" && tasksByDate.size === 0 ? (
+							<p className="text-sm text-slate-300" role="status">
+								No tasks with due dates in this month.
+							</p>
+						) : null}
+						<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-300 sm:gap-2">
+							{weekdays.map((weekday) => (
+								<p className="py-1 font-medium" key={weekday}>
+									{weekday}
+								</p>
+							))}
+						</div>
+						<ol
+							aria-label={`${monthTitle} calendar days`}
+							className="grid grid-cols-7 gap-1 sm:gap-2"
+						>
+							{calendarDays.map((dateKey) => {
+								const isCurrentMonth = dateKey.startsWith(`${monthPrefix}-`);
+								const dayTasks = tasksByDate.get(dateKey) ?? [];
+								const day = Number(dateKey.slice(-2));
+								const dateLabel = calendarDateFormatter.format(
+									new Date(`${dateKey}T00:00:00Z`),
+								);
+
+								return (
+									<li
+										className={`min-h-24 min-w-0 rounded-md border border-slate-700 p-1 sm:min-h-32 sm:p-2 ${isCurrentMonth ? "bg-slate-950" : "bg-slate-900/40 text-slate-500"}`}
+										key={dateKey}
+									>
+										<time className="text-xs font-medium" dateTime={dateKey}>
+											<span aria-hidden="true">{day}</span>
+											<span className="sr-only">{dateLabel}</span>
+										</time>
+										{dayTasks.length > 0 ? (
+											<ul className="mt-1 space-y-1">
+												{dayTasks.map((task) => (
+													<li
+														className="break-words rounded bg-emerald-950 px-1 py-1 text-left text-[11px] text-emerald-100 sm:px-2 sm:text-xs"
+														key={task.id}
+													>
+														<span className="block font-medium">
+															{task.title}
+														</span>
+														<span className="block text-emerald-200/70">
+															{projectNames.get(task.projectId) ?? "Project"}
+														</span>
+													</li>
+												))}
+											</ul>
+										) : null}
+									</li>
+								);
+							})}
+						</ol>
+					</>
+				)}
+				{loadStatus !== "error" ? (
+					<button
+						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
+						disabled={loadStatus === "loading"}
+						onClick={() => void loadTasks()}
+						type="button"
+					>
+						Refresh calendar
+					</button>
+				) : null}
+			</div>
+		</details>
+	);
+}
