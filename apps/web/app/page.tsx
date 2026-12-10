@@ -19,9 +19,20 @@ interface Workspace {
 	createdAt?: string;
 }
 
+interface Project {
+	id: string;
+	workspaceId: string;
+	name: string;
+	createdAt: string;
+}
+
 type WorkspaceState =
 	| { status: "loading" | "needs-creation" | "error"; items: Workspace[] }
 	| { status: "ready"; items: Workspace[] };
+
+type ProjectState =
+	| { status: "idle" | "loading" | "empty" | "error"; items: Project[] }
+	| { status: "ready"; items: Project[] };
 
 type AuthState =
 	| { status: "checking" }
@@ -38,6 +49,30 @@ type Mode = "register" | "sign-in";
 const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
+const SELECTED_WORKSPACE_STORAGE_KEY = "nexus.selectedWorkspaceId";
+
+function readSelectedWorkspaceId(): string {
+	try {
+		return window.sessionStorage.getItem(SELECTED_WORKSPACE_STORAGE_KEY) ?? "";
+	} catch {
+		return "";
+	}
+}
+
+function saveSelectedWorkspaceId(workspaceId: string) {
+	try {
+		if (workspaceId) {
+			window.sessionStorage.setItem(
+				SELECTED_WORKSPACE_STORAGE_KEY,
+				workspaceId,
+			);
+		} else {
+			window.sessionStorage.removeItem(SELECTED_WORKSPACE_STORAGE_KEY);
+		}
+	} catch {
+		// The workspace remains usable when browser storage is unavailable.
+	}
+}
 
 function isPublicUser(value: unknown): value is PublicUser {
 	if (typeof value !== "object" || value === null) {
@@ -59,6 +94,20 @@ function isWorkspace(value: unknown): value is Workspace {
 		typeof workspace.name === "string" &&
 		(workspace.createdAt === undefined ||
 			typeof workspace.createdAt === "string")
+	);
+}
+
+function isProject(value: unknown): value is Project {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+
+	const project = value as Record<string, unknown>;
+	return (
+		typeof project.id === "string" &&
+		typeof project.workspaceId === "string" &&
+		typeof project.name === "string" &&
+		typeof project.createdAt === "string"
 	);
 }
 
@@ -92,6 +141,15 @@ export default function Home() {
 	const [workspaceName, setWorkspaceName] = useState("");
 	const [workspaceSubmitting, setWorkspaceSubmitting] = useState(false);
 	const workspaceRequestId = useRef(0);
+	const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+	const [projectState, setProjectState] = useState<ProjectState>({
+		status: "idle",
+		items: [],
+	});
+	const [projectName, setProjectName] = useState("");
+	const [projectSubmitting, setProjectSubmitting] = useState(false);
+	const [projectFeedback, setProjectFeedback] = useState<string | null>(null);
+	const projectRequestId = useRef(0);
 
 	const loadWorkspaces = useCallback(async () => {
 		const requestId = ++workspaceRequestId.current;
@@ -122,6 +180,14 @@ export default function Home() {
 				status: payload.length === 0 ? "needs-creation" : "ready",
 				items: payload,
 			});
+			const savedWorkspaceId = readSelectedWorkspaceId();
+			const selectedWorkspaceId = payload.some(
+				(workspace) => workspace.id === savedWorkspaceId,
+			)
+				? savedWorkspaceId
+				: (payload[0]?.id ?? "");
+			saveSelectedWorkspaceId(selectedWorkspaceId);
+			setSelectedWorkspaceId(selectedWorkspaceId);
 		} catch {
 			if (requestId === workspaceRequestId.current) {
 				setWorkspaceState({ status: "error", items: [] });
@@ -140,6 +206,69 @@ export default function Home() {
 			workspaceRequestId.current += 1;
 		};
 	}, [auth.status, loadWorkspaces]);
+
+	const loadProjects = useCallback(async () => {
+		if (!selectedWorkspaceId) {
+			setProjectState({ status: "idle", items: [] });
+			return;
+		}
+
+		const requestId = ++projectRequestId.current;
+		setProjectState({ status: "loading", items: [] });
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${selectedWorkspaceId}/projects`,
+				{ credentials: "include", cache: "no-store" },
+			);
+
+			if (requestId !== projectRequestId.current) return;
+			if (response.status === 401) {
+				setAuth({ status: "signed-out" });
+				setFeedback({
+					kind: "error",
+					message: "Your session expired. Sign in again to continue.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				throw new Error("Workspace is no longer available.");
+			}
+			if (!response.ok) throw new Error("Project lookup failed.");
+
+			const payload: unknown = await response.json();
+			if (
+				!Array.isArray(payload) ||
+				!payload.every(
+					(project) =>
+						isProject(project) && project.workspaceId === selectedWorkspaceId,
+				)
+			) {
+				throw new Error("Project response was invalid.");
+			}
+
+			setProjectState({
+				status: payload.length === 0 ? "empty" : "ready",
+				items: payload,
+			});
+			setProjectFeedback(null);
+		} catch {
+			if (requestId === projectRequestId.current) {
+				setProjectState({ status: "error", items: [] });
+			}
+		}
+	}, [selectedWorkspaceId]);
+
+	useEffect(() => {
+		if (auth.status !== "signed-in" || workspaceState.status !== "ready") {
+			setProjectState({ status: "idle", items: [] });
+			return;
+		}
+
+		void loadProjects();
+		return () => {
+			projectRequestId.current += 1;
+		};
+	}, [auth.status, loadProjects, workspaceState.status]);
 
 	useEffect(() => {
 		let active = true;
@@ -319,6 +448,8 @@ export default function Home() {
 			}
 			setWorkspaceName("");
 			setWorkspaceState({ status: "ready", items: [payload] });
+			saveSelectedWorkspaceId(payload.id);
+			setSelectedWorkspaceId(payload.id);
 		} catch {
 			setFeedback({
 				kind: "error",
@@ -327,6 +458,76 @@ export default function Home() {
 			});
 		} finally {
 			setWorkspaceSubmitting(false);
+		}
+	}
+
+	async function createProject(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setProjectSubmitting(true);
+		setProjectFeedback(null);
+
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${selectedWorkspaceId}/projects`,
+				{
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ name: projectName }),
+				},
+			);
+
+			if (response.status === 401) {
+				setAuth({ status: "signed-out" });
+				setFeedback({
+					kind: "error",
+					message: "Your session expired. Sign in again to continue.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				setProjectFeedback(
+					"This workspace is no longer available. Reload your workspaces and try again.",
+				);
+				return;
+			}
+			if (!response.ok) {
+				if (response.status >= 500) {
+					setProjectFeedback(
+						"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+					);
+					void loadProjects();
+					return;
+				}
+				setProjectFeedback(
+					response.status === 400
+						? "Enter a project name from 1 to 100 characters."
+						: "Nexus could not create the project. Try again later.",
+				);
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (!isProject(payload) || payload.workspaceId !== selectedWorkspaceId) {
+				setProjectFeedback(
+					"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+				);
+				void loadProjects();
+				return;
+			}
+
+			setProjectName("");
+			setProjectState((current) => ({
+				status: "ready",
+				items: [...current.items, payload],
+			}));
+		} catch {
+			setProjectFeedback(
+				"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+			);
+			void loadProjects();
+		} finally {
+			setProjectSubmitting(false);
 		}
 	}
 
@@ -421,29 +622,120 @@ export default function Home() {
 								</button>
 							</form>
 						) : (
-							<section
-								aria-labelledby="workspace-heading"
-								className="space-y-2"
-							>
-								<h2 className="font-medium" id="workspace-heading">
-									Your workspaces
-								</h2>
-								<ul className="space-y-2">
-									{workspaceState.items.map((workspace) => (
-										<li
-											className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
-											key={workspace.id}
-										>
-											{workspace.name}
-										</li>
-									))}
-								</ul>
-								{feedback?.kind === "error" ? (
-									<p className="text-sm text-rose-200" role="alert">
-										{feedback.message}
+							<div className="space-y-5">
+								<div>
+									<h2 className="font-medium" id="workspace-heading">
+										Your projects
+									</h2>
+									<label
+										className="mb-2 mt-3 block text-sm font-medium"
+										htmlFor="workspace-select"
+									>
+										Workspace
+									</label>
+									<select
+										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
+										disabled={projectSubmitting}
+										id="workspace-select"
+										onChange={(event) => {
+											const workspaceId = event.target.value;
+											saveSelectedWorkspaceId(workspaceId);
+											setSelectedWorkspaceId(workspaceId);
+											setProjectName("");
+											setProjectFeedback(null);
+											setProjectState({ status: "idle", items: [] });
+										}}
+										value={selectedWorkspaceId}
+									>
+										{workspaceState.items.map((workspace) => (
+											<option key={workspace.id} value={workspace.id}>
+												{workspace.name}
+											</option>
+										))}
+									</select>
+								</div>
+
+								{!selectedWorkspaceId || projectState.status === "idle" ? (
+									<p className="text-sm text-slate-300" role="status">
+										Choose a workspace to see its projects.
 									</p>
+								) : projectState.status === "loading" ? (
+									<p className="text-sm text-slate-300" role="status">
+										Loading projects…
+									</p>
+								) : projectState.status === "error" ? (
+									<div className="space-y-3" role="alert">
+										<p className="text-sm text-rose-200">
+											Nexus could not load these projects. Check workspace
+											access or your connection, then try again.
+										</p>
+										<button
+											className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+											onClick={() => void loadProjects()}
+											type="button"
+										>
+											Try again
+										</button>
+									</div>
+								) : projectState.status === "empty" ? (
+									<p className="text-sm text-slate-300" role="status">
+										This workspace has no projects yet.
+									</p>
+								) : (
+									<section aria-label="Workspace projects">
+										<ul className="space-y-2">
+											{projectState.items.map((project) => (
+												<li
+													className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
+													key={project.id}
+												>
+													{project.name}
+												</li>
+											))}
+										</ul>
+									</section>
+								)}
+
+								{selectedWorkspaceId ? (
+									<form className="space-y-3" onSubmit={createProject}>
+										<div>
+											<h3 className="font-medium">Create a project</h3>
+										</div>
+										<label className="sr-only" htmlFor="project-name">
+											Project name
+										</label>
+										<input
+											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
+											id="project-name"
+											maxLength={100}
+											minLength={1}
+											onChange={(event) => setProjectName(event.target.value)}
+											placeholder="Project name"
+											required
+											value={projectName}
+										/>
+										{projectFeedback ? (
+											<p className="text-sm text-rose-200" role="alert">
+												{projectFeedback}
+											</p>
+										) : null}
+										<button
+											className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+											disabled={
+												projectSubmitting ||
+												projectState.status === "idle" ||
+												projectState.status === "loading" ||
+												projectState.status === "error"
+											}
+											type="submit"
+										>
+											{projectSubmitting
+												? "Creating project…"
+												: "Create project"}
+										</button>
+									</form>
 								) : null}
-							</section>
+							</div>
 						)}
 						<button
 							className="w-full rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
