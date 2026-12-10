@@ -5,6 +5,7 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -37,14 +38,22 @@ export class WorkspacesController {
 
   @Get(":id/analytics/tasks")
   @UseGuards(SessionGuard)
-  taskAnalytics(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
-    return this.workspaceService.taskAnalytics(id, request.user.id);
+  taskAnalytics(
+    @Param("id") id: string,
+    @Query("projectId") projectId: string | undefined,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workspaceService.taskAnalytics(id, request.user.id, projectId);
   }
 
   @Get(":id/analytics/tasks/activity")
   @UseGuards(SessionGuard)
-  taskActivity(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
-    return this.workspaceService.taskActivity(id, request.user.id);
+  taskActivity(
+    @Param("id") id: string,
+    @Query("projectId") projectId: string | undefined,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workspaceService.taskActivity(id, request.user.id, projectId);
   }
 
   @Get(":id")

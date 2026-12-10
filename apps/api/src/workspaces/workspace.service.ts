@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import type { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma.service";
 
 interface WorkspaceInput {
@@ -58,7 +59,11 @@ export class WorkspaceService {
     });
   }
 
-  async taskAnalytics(workspaceId: string, userId: string) {
+  async taskAnalytics(
+    workspaceId: string,
+    userId: string,
+    projectId?: unknown,
+  ) {
     if (!this.isUuid(workspaceId)) {
       throw new NotFoundException("Workspace not found.");
     }
@@ -67,19 +72,20 @@ export class WorkspaceService {
     todayUtc.setUTCHours(0, 0, 0, 0);
 
     return this.prisma.client.$transaction(async (transaction) => {
-      const workspace = await transaction.workspace.findFirst({
-        where: {
-          id: workspaceId,
-          memberships: { some: { userId } },
+      const scope = await this.getAnalyticsScope(
+        transaction,
+        workspaceId,
+        userId,
+        projectId,
+      );
+      const where = {
+        project: {
+          is: {
+            workspaceId,
+            ...(scope.projectId ? { id: scope.projectId } : {}),
+          },
         },
-        select: { id: true },
-      });
-
-      if (!workspace) {
-        throw new NotFoundException("Workspace not found.");
-      }
-
-      const where = { project: { is: { workspaceId: workspace.id } } };
+      };
       const [statusGroups, overdueTasks] = await Promise.all([
         transaction.task.groupBy({
           by: ["status"],
@@ -121,7 +127,7 @@ export class WorkspaceService {
     });
   }
 
-  async taskActivity(workspaceId: string, userId: string) {
+  async taskActivity(workspaceId: string, userId: string, projectId?: unknown) {
     if (!this.isUuid(workspaceId)) {
       throw new NotFoundException("Workspace not found.");
     }
@@ -135,17 +141,13 @@ export class WorkspaceService {
     );
 
     return this.prisma.client.$transaction(async (transaction) => {
-      const workspace = await transaction.workspace.findFirst({
-        where: {
-          id: workspaceId,
-          memberships: { some: { userId } },
-        },
-        select: { id: true },
-      });
-
-      if (!workspace) {
-        throw new NotFoundException("Workspace not found.");
-      }
+      const scope = await this.getAnalyticsScope(
+        transaction,
+        workspaceId,
+        userId,
+        projectId,
+      );
+      const projectIdFilter = scope.projectId;
 
       const groups = await transaction.$queryRaw<
         { month: string; createdTasks: bigint }[]
@@ -155,7 +157,8 @@ export class WorkspaceService {
           COUNT(*)::bigint AS "createdTasks"
         FROM tasks AS task
         INNER JOIN projects AS project ON project.id = task.project_id
-        WHERE project.workspace_id = ${workspace.id}::uuid
+        WHERE project.workspace_id = ${workspaceId}::uuid
+          AND (${projectIdFilter}::uuid IS NULL OR project.id = ${projectIdFilter}::uuid)
           AND task.created_at >= ${start}
           AND task.created_at < ${end}
         GROUP BY 1
@@ -174,6 +177,40 @@ export class WorkspaceService {
         return { month, createdTasks: countsByMonth.get(month) ?? 0 };
       });
     });
+  }
+
+  private async getAnalyticsScope(
+    transaction: Prisma.TransactionClient,
+    workspaceId: string,
+    userId: string,
+    projectId: unknown,
+  ) {
+    const workspace = await transaction.workspace.findFirst({
+      where: {
+        id: workspaceId,
+        memberships: { some: { userId } },
+      },
+      select: { id: true },
+    });
+
+    if (!workspace) {
+      throw new NotFoundException("Workspace not found.");
+    }
+
+    if (projectId === undefined) return { projectId: null };
+    if (typeof projectId !== "string" || !this.isUuid(projectId)) {
+      throw new NotFoundException("Workspace not found.");
+    }
+
+    const project = await transaction.project.findFirst({
+      where: { id: projectId, workspaceId: workspace.id },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new NotFoundException("Workspace not found.");
+    }
+
+    return { projectId: project.id };
   }
 
   private parseInput(input: unknown): WorkspaceInput {
