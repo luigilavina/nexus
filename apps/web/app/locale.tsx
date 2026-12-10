@@ -110,6 +110,8 @@ const portugueseCopy: Record<string, string> = {
 	"Workspace modules": "Módulos do espaço",
 	"Coming soon": "Em breve",
 	Finance: "Financeiro",
+	"Hide sidebar": "Ocultar menu lateral",
+	"Show sidebar": "Mostrar menu lateral",
 	"Assistant conversations": "Conversas com o assistente",
 	Conversations: "Conversas",
 	"Your assistant conversations will appear here.":
