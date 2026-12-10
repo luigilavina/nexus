@@ -31,9 +31,11 @@ From the repository root, install dependencies with `npm ci` and start the NestJ
 npm run dev --workspace @nexus/api
 ```
 
-Open [http://127.0.0.1:3001/health](http://127.0.0.1:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
+Open [http://localhost:3001/health](http://localhost:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
 
-The account registration endpoint is `POST http://127.0.0.1:3001/auth/register`. Send a JSON object with `email` and `password`; the email is trimmed and lowercased, and passwords must contain at least 12 characters and no more than 128 UTF-8 bytes. A successful response contains only the user ID, normalized email, and creation time. Invalid input returns HTTP 400, a duplicate email returns HTTP 409, and more than five requests from the same IP in a minute return HTTP 429. Passwords are stored as Argon2id hashes. Registration does not create a workspace or sign the user in.
+The account registration endpoint is `POST http://localhost:3001/auth/register`. Send a JSON object with `email` and `password`; the email is trimmed and lowercased, and passwords must contain at least 12 characters and no more than 128 UTF-8 bytes. A successful response contains only the user ID, normalized email, and creation time. Invalid input returns HTTP 400, a duplicate email returns HTTP 409, and more than five requests from the same IP in a minute return HTTP 429. Passwords are stored as Argon2id hashes. Registration does not create a workspace or sign the user in.
+
+Use `POST /auth/login` with the same `email` and `password` fields to sign in. The API sets an HttpOnly session cookie and returns the public user and session expiry; browser clients must send requests with credentials enabled. `GET /auth/session` returns the signed-in user's public identity or HTTP 401. `POST /auth/logout` invalidates the current session and clears the cookie. Login and logout require an `Origin` header matching `WEB_ORIGIN`. Set `WEB_ORIGIN` to the web app's exact origin, without a path; the local default is `http://localhost:3000`. The session uses a fixed seven-day expiry and is not refreshed automatically.
 
 Run the API checks from the repository root.
 
