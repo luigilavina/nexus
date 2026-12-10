@@ -34,6 +34,10 @@ type ProjectState =
 	| { status: "idle" | "loading" | "empty" | "error"; items: Project[] }
 	| { status: "ready"; items: Project[] };
 
+type ProjectDetailState =
+	| { status: "idle" | "loading" | "error" }
+	| { status: "ready"; project: Project };
+
 type AuthState =
 	| { status: "checking" }
 	| { status: "signed-out" }
@@ -50,6 +54,7 @@ const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
 const SELECTED_WORKSPACE_STORAGE_KEY = "nexus.selectedWorkspaceId";
+const SELECTED_PROJECT_STORAGE_KEY = "nexus.selectedProjectId";
 
 function readSelectedWorkspaceId(): string {
 	try {
@@ -71,6 +76,26 @@ function saveSelectedWorkspaceId(workspaceId: string) {
 		}
 	} catch {
 		// The workspace remains usable when browser storage is unavailable.
+	}
+}
+
+function readSelectedProjectId(): string {
+	try {
+		return window.sessionStorage.getItem(SELECTED_PROJECT_STORAGE_KEY) ?? "";
+	} catch {
+		return "";
+	}
+}
+
+function saveSelectedProjectId(projectId: string) {
+	try {
+		if (projectId) {
+			window.sessionStorage.setItem(SELECTED_PROJECT_STORAGE_KEY, projectId);
+		} else {
+			window.sessionStorage.removeItem(SELECTED_PROJECT_STORAGE_KEY);
+		}
+	} catch {
+		// The project remains usable when browser storage is unavailable.
 	}
 }
 
@@ -150,6 +175,14 @@ export default function Home() {
 	const [projectSubmitting, setProjectSubmitting] = useState(false);
 	const [projectFeedback, setProjectFeedback] = useState<string | null>(null);
 	const projectRequestId = useRef(0);
+	const [selectedProjectId, setSelectedProjectId] = useState("");
+	const [projectDetailState, setProjectDetailState] =
+		useState<ProjectDetailState>({ status: "idle" });
+	const [editProjectName, setEditProjectName] = useState("");
+	const [projectUpdateSubmitting, setProjectUpdateSubmitting] = useState(false);
+	const [projectDetailFeedback, setProjectDetailFeedback] =
+		useState<Feedback | null>(null);
+	const projectDetailRequestId = useRef(0);
 
 	const loadWorkspaces = useCallback(async () => {
 		const requestId = ++workspaceRequestId.current;
@@ -251,6 +284,14 @@ export default function Home() {
 				items: payload,
 			});
 			setProjectFeedback(null);
+			const savedProjectId = readSelectedProjectId();
+			const selectedProjectId = payload.some(
+				(project) => project.id === savedProjectId,
+			)
+				? savedProjectId
+				: "";
+			saveSelectedProjectId(selectedProjectId);
+			setSelectedProjectId(selectedProjectId);
 		} catch {
 			if (requestId === projectRequestId.current) {
 				setProjectState({ status: "error", items: [] });
@@ -269,6 +310,66 @@ export default function Home() {
 			projectRequestId.current += 1;
 		};
 	}, [auth.status, loadProjects, workspaceState.status]);
+
+	const loadProjectDetails = useCallback(async () => {
+		if (!selectedWorkspaceId || !selectedProjectId) {
+			setProjectDetailState({ status: "idle" });
+			return;
+		}
+
+		const requestId = ++projectDetailRequestId.current;
+		setProjectDetailState({ status: "loading" });
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${selectedWorkspaceId}/projects/${selectedProjectId}`,
+				{ credentials: "include", cache: "no-store" },
+			);
+
+			if (requestId !== projectDetailRequestId.current) return;
+			if (response.status === 401) {
+				setAuth({ status: "signed-out" });
+				setFeedback({
+					kind: "error",
+					message: "Your session expired. Sign in again to continue.",
+				});
+				return;
+			}
+			if (!response.ok) throw new Error("Project details could not be loaded.");
+
+			const payload: unknown = await response.json();
+			if (
+				!isProject(payload) ||
+				payload.id !== selectedProjectId ||
+				payload.workspaceId !== selectedWorkspaceId
+			) {
+				throw new Error("Project detail response was invalid.");
+			}
+
+			setProjectDetailState({ status: "ready", project: payload });
+			setEditProjectName(payload.name);
+			setProjectDetailFeedback(null);
+		} catch {
+			if (requestId === projectDetailRequestId.current) {
+				setProjectDetailState({ status: "error" });
+			}
+		}
+	}, [selectedProjectId, selectedWorkspaceId]);
+
+	useEffect(() => {
+		if (
+			auth.status !== "signed-in" ||
+			projectState.status !== "ready" ||
+			!selectedProjectId
+		) {
+			setProjectDetailState({ status: "idle" });
+			return;
+		}
+
+		void loadProjectDetails();
+		return () => {
+			projectDetailRequestId.current += 1;
+		};
+	}, [auth.status, loadProjectDetails, projectState.status, selectedProjectId]);
 
 	useEffect(() => {
 		let active = true;
@@ -521,6 +622,8 @@ export default function Home() {
 				status: "ready",
 				items: [...current.items, payload],
 			}));
+			saveSelectedProjectId(payload.id);
+			setSelectedProjectId(payload.id);
 		} catch {
 			setProjectFeedback(
 				"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
@@ -528,6 +631,100 @@ export default function Home() {
 			void loadProjects();
 		} finally {
 			setProjectSubmitting(false);
+		}
+	}
+
+	async function updateProject(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setProjectUpdateSubmitting(true);
+		setProjectDetailFeedback(null);
+
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${selectedWorkspaceId}/projects/${selectedProjectId}`,
+				{
+					method: "PATCH",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ name: editProjectName }),
+				},
+			);
+
+			if (response.status === 401) {
+				setAuth({ status: "signed-out" });
+				setFeedback({
+					kind: "error",
+					message: "Your session expired. Sign in again to continue.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				setProjectDetailState({ status: "error" });
+				setProjectDetailFeedback({
+					kind: "error",
+					message: "This project is no longer available in this workspace.",
+				});
+				return;
+			}
+			if (!response.ok) {
+				if (response.status >= 500) {
+					setProjectDetailFeedback({
+						kind: "error",
+						message:
+							"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+					});
+					void loadProjectDetails();
+					void loadProjects();
+					return;
+				}
+				setProjectDetailFeedback({
+					kind: "error",
+					message:
+						response.status === 400
+							? "Enter a project name from 1 to 100 characters."
+							: "Nexus could not update the project. Try again later.",
+				});
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (
+				!isProject(payload) ||
+				payload.id !== selectedProjectId ||
+				payload.workspaceId !== selectedWorkspaceId
+			) {
+				setProjectDetailFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+				});
+				void loadProjectDetails();
+				void loadProjects();
+				return;
+			}
+
+			setProjectDetailState({ status: "ready", project: payload });
+			setEditProjectName(payload.name);
+			setProjectState((current) => ({
+				status: "ready",
+				items: current.items.map((project) =>
+					project.id === payload.id ? payload : project,
+				),
+			}));
+			setProjectDetailFeedback({
+				kind: "success",
+				message: "Project name updated.",
+			});
+		} catch {
+			setProjectDetailFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+			});
+			void loadProjectDetails();
+			void loadProjects();
+		} finally {
+			setProjectUpdateSubmitting(false);
 		}
 	}
 
@@ -634,13 +831,17 @@ export default function Home() {
 										Workspace
 									</label>
 									<select
-										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
-										disabled={projectSubmitting}
+										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+										disabled={projectSubmitting || projectUpdateSubmitting}
 										id="workspace-select"
 										onChange={(event) => {
 											const workspaceId = event.target.value;
 											saveSelectedWorkspaceId(workspaceId);
 											setSelectedWorkspaceId(workspaceId);
+											saveSelectedProjectId("");
+											setSelectedProjectId("");
+											setProjectDetailState({ status: "idle" });
+											setProjectDetailFeedback(null);
 											setProjectName("");
 											setProjectFeedback(null);
 											setProjectState({ status: "idle", items: [] });
@@ -689,12 +890,105 @@ export default function Home() {
 													className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
 													key={project.id}
 												>
-													{project.name}
+													<button
+														aria-pressed={selectedProjectId === project.id}
+														className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedProjectId === project.id ? "font-semibold text-emerald-200" : ""}`}
+														disabled={
+															projectSubmitting || projectUpdateSubmitting
+														}
+														onClick={() => {
+															saveSelectedProjectId(project.id);
+															setSelectedProjectId(project.id);
+															setProjectDetailState({ status: "loading" });
+															setProjectDetailFeedback(null);
+														}}
+														type="button"
+													>
+														{project.name}
+													</button>
 												</li>
 											))}
 										</ul>
 									</section>
 								)}
+
+								{projectState.status === "ready" && selectedProjectId ? (
+									<section
+										aria-labelledby="project-detail-heading"
+										className="space-y-3 rounded-lg border border-slate-700 p-4"
+									>
+										<h3 className="font-medium" id="project-detail-heading">
+											Project details
+										</h3>
+										{projectDetailState.status === "loading" ? (
+											<p className="text-sm text-slate-300" role="status">
+												Loading project details…
+											</p>
+										) : projectDetailState.status === "error" ? (
+											<div className="space-y-3" role="alert">
+												<p className="text-sm text-rose-200">
+													{projectDetailFeedback?.message ??
+														"Nexus could not load this project. Check workspace access or your connection, then try again."}
+												</p>
+												<button
+													className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+													onClick={() => void loadProjectDetails()}
+													type="button"
+												>
+													Try again
+												</button>
+											</div>
+										) : projectDetailState.status === "ready" ? (
+											<form className="space-y-3" onSubmit={updateProject}>
+												<p className="text-sm text-slate-300">
+													{projectDetailState.project.name}
+												</p>
+												<label
+													className="block text-sm font-medium"
+													htmlFor="edit-project-name"
+												>
+													Project name
+												</label>
+												<input
+													className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+													id="edit-project-name"
+													maxLength={100}
+													minLength={1}
+													onChange={(event) =>
+														setEditProjectName(event.target.value)
+													}
+													required
+													value={editProjectName}
+												/>
+												{projectDetailFeedback ? (
+													<p
+														className={`text-sm ${projectDetailFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+														role={
+															projectDetailFeedback.kind === "error"
+																? "alert"
+																: "status"
+														}
+													>
+														{projectDetailFeedback.message}
+													</p>
+												) : null}
+												<button
+													className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+													disabled={
+														projectUpdateSubmitting || projectSubmitting
+													}
+													type="submit"
+												>
+													{projectUpdateSubmitting ? "Saving…" : "Save project"}
+												</button>
+											</form>
+										) : (
+											<p className="text-sm text-slate-300" role="status">
+												Select a project to see its details.
+											</p>
+										)}
+									</section>
+								) : null}
 
 								{selectedWorkspaceId ? (
 									<form className="space-y-3" onSubmit={createProject}>
@@ -705,7 +999,7 @@ export default function Home() {
 											Project name
 										</label>
 										<input
-											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
+											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
 											id="project-name"
 											maxLength={100}
 											minLength={1}
@@ -723,6 +1017,7 @@ export default function Home() {
 											className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
 											disabled={
 												projectSubmitting ||
+												projectUpdateSubmitting ||
 												projectState.status === "idle" ||
 												projectState.status === "loading" ||
 												projectState.status === "error"
