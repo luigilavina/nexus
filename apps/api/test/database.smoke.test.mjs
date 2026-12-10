@@ -24,7 +24,7 @@ function deriveArgon2id(password, salt) {
   });
 }
 
-test("registration validates input, stores an Argon2id hash, and limits attempts", async (context) => {
+test("registration, authentication, and private workspace authorization are enforced", async (context) => {
   const app = await NestFactory.create(AppModule, {
     logger: false,
   });
@@ -232,9 +232,100 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
     email: normalizedEmail,
   });
 
+  const unauthenticatedWorkspace = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedWorkspace.status, 401);
+
+  const unauthenticatedCreate = await request("/workspaces", {
+    method: "POST",
+    body: { name: "Private integration workspace" },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedCreate.status, 401);
+
+  const ownerCookie = `${cookieName}=${sessionToken}`;
+  const workspaceResponse = await request("/workspaces", {
+    method: "POST",
+    body: { name: "  Private integration workspace  " },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(workspaceResponse.status, 201);
+  const workspace = await workspaceResponse.json();
+  assert.equal(workspace.name, "Private integration workspace");
+  assert.ok(workspace.id);
+
+  const unauthenticatedRead = await request(`/workspaces/${workspace.id}`, {
+    method: "GET",
+  });
+  assert.equal(unauthenticatedRead.status, 401);
+
+  const ownerMembership = await prisma.workspaceMembership.findUnique({
+    where: {
+      workspaceId_userId: {
+        workspaceId: workspace.id,
+        userId: responseUser.id,
+      },
+    },
+  });
+  assert.ok(ownerMembership);
+  const storedWorkspace = await prisma.workspace.findUnique({
+    where: { id: workspace.id },
+  });
+  assert.ok(storedWorkspace);
+
+  const workspaceRead = await request(`/workspaces/${workspace.id}`, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(workspaceRead.status, 200);
+  assert.deepEqual(await workspaceRead.json(), {
+    id: workspace.id,
+    name: "Private integration workspace",
+    createdAt: storedWorkspace.createdAt.toISOString(),
+  });
+
+  const extraWorkspaceField = await request("/workspaces", {
+    method: "POST",
+    body: { name: "Invalid workspace", ownerId: responseUser.id },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraWorkspaceField.status, 400);
+
+  const otherEmail = `nonmember-${randomUUID()}@example.com`;
+  const otherPassword = "Another fictional workspace passphrase";
+  const otherSalt = Buffer.alloc(16, 9);
+  const otherHash = await deriveArgon2id(otherPassword, otherSalt);
+  const encode = (value) => value.toString("base64").replace(/=+$/, "");
+  await prisma.user.create({
+    data: {
+      email: otherEmail,
+      passwordHash: `$argon2id$v=19$m=19456,t=2,p=1$${encode(otherSalt)}$${encode(otherHash)}`,
+    },
+  });
+  const otherLogin = await request("/auth/login", {
+    body: {
+      email: otherEmail,
+      password: otherPassword,
+    },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(otherLogin.status, 201);
+  const otherCookieHeader = otherLogin.headers.get("set-cookie");
+  assert.ok(otherCookieHeader?.startsWith(`${cookieName}=`));
+  const otherCookie = otherCookieHeader.split(";")[0];
+  const nonMemberRead = await request(`/workspaces/${workspace.id}`, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberRead.status, 404);
+
   const logout = await request("/auth/logout", {
     method: "POST",
-    cookie: sessionCookie,
+    cookie: ownerCookie,
     origin: "http://localhost:3000",
   });
   assert.equal(logout.status, 204);

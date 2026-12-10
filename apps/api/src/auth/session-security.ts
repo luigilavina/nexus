@@ -44,6 +44,24 @@ export function getSessionCookieName(): string {
     : "nexus_session";
 }
 
+export function getSessionTokenFromCookieHeader(
+  cookieHeader: string | undefined,
+): string | undefined {
+  const cookieName = getSessionCookieName();
+  const cookies = cookieHeader?.split(";") ?? [];
+
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+    if (separator < 0 || cookie.slice(0, separator).trim() !== cookieName) {
+      continue;
+    }
+
+    return cookie.slice(separator + 1).trim();
+  }
+
+  return undefined;
+}
+
 export function getSessionCookieOptions(): SessionCookieOptions {
   return {
     httpOnly: true,

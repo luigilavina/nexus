@@ -37,6 +37,8 @@ The account registration endpoint is `POST http://localhost:3001/auth/register`.
 
 Use `POST /auth/login` with the same `email` and `password` fields to sign in. The API sets an HttpOnly session cookie and returns the public user and session expiry; browser clients must send requests with credentials enabled. `GET /auth/session` returns the signed-in user's public identity or HTTP 401. `POST /auth/logout` invalidates the current session and clears the cookie. Login and logout require an `Origin` header matching `WEB_ORIGIN`. Set `WEB_ORIGIN` to the web app's exact origin, without a path; the local default is `http://localhost:3000`. The session uses a fixed seven-day expiry and is not refreshed automatically.
 
+Create a private workspace with `POST /workspaces` while signed in, using a JSON body such as `{"name":"Personal workspace"}`. The creator receives a workspace membership in the same database transaction. Read it with `GET /workspaces/{id}`; only a signed-in member can access it. Requests without a valid session return HTTP 401, and missing or non-member workspaces return HTTP 404. Workspace creation requires an `Origin` matching `WEB_ORIGIN`. Registration does not create a workspace automatically.
+
 Run the API checks from the repository root.
 
 ```sh
@@ -79,7 +81,7 @@ npm run prisma:migrate --workspace @nexus/api
 npm run test:database --workspace @nexus/api
 ```
 
-Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, the stored password hash, duplicate-email handling, input validation, and the registration rate limit through NestJS and Prisma. Run it against a local PostgreSQL database with the migrations applied.
+Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, password hashing, login and logout, session revocation, private workspace creation, and membership-based access through NestJS and Prisma. It also checks invalid input, duplicate email, rate limiting, unauthenticated access, and non-member denial. Run it against a local PostgreSQL database with the migrations applied.
 
 ## GitHub CLI setup
 
