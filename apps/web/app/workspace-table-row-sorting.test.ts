@@ -17,6 +17,11 @@ import {
 	getFormulaReferenceColumns,
 	insertFormulaReference,
 } from "./workspace-table-formula-editor.ts";
+import {
+	createNumericChartPoints,
+	getNumericBarLayout,
+	getNumericChartRange,
+} from "./workspace-table-row-chart.ts";
 
 const columns: TableColumn[] = [
 	{ id: "text", name: "Text", type: "TEXT" },
@@ -174,4 +179,75 @@ test("formula reference picker excludes formulas and inserts at the selection", 
 		formula: "@amount + 1",
 		caretPosition: 7,
 	});
+});
+
+test("charts include zero and scale positive, negative, zero, blank, and error values", () => {
+	const numericColumn: TableColumn = {
+		id: "computed",
+		name: "Number",
+		type: "NUMBER",
+		formula: "@amount * 2",
+	};
+	const labelColumn = columns[0];
+	const points = createNumericChartPoints(
+		[
+			{ ...row("negative", { text: "Loss", computed: -5 }) },
+			{ ...row("positive", { text: "Gain", computed: 10 }) },
+			{ ...row("zero", { text: "Flat", computed: 0 }) },
+			{ ...row("blank", { text: "Empty" }) },
+			{
+				...row("error", { text: "Invalid", computed: 20 }),
+				formulaErrors: { computed: "#NUM!" },
+			},
+		],
+		numericColumn,
+		labelColumn,
+	);
+	const range = getNumericChartRange(points);
+	assert.ok(range);
+	assert.equal(range.min, -5);
+	assert.equal(range.max, 10);
+	assert.equal(range.zeroPosition, (1 / 3) * 100);
+	assert.deepEqual(getNumericBarLayout(-5, range), {
+		left: 0,
+		width: (1 / 3) * 100,
+	});
+	assert.deepEqual(getNumericBarLayout(10, range), {
+		left: (1 / 3) * 100,
+		width: (2 / 3) * 100,
+	});
+	assert.deepEqual(getNumericBarLayout(0, range), {
+		left: (1 / 3) * 100,
+		width: 0,
+	});
+	assert.equal(points[3].value, null);
+	assert.equal(points[4].value, null);
+	assert.equal(points[4].error, "#NUM!");
+	assert.equal(getNumericChartRange(points.slice(3)), null);
+	assert.equal(
+		createNumericChartPoints(
+			[row("fallback", { computed: 4 })],
+			numericColumn,
+			undefined,
+		)[0].label,
+		"Row 1",
+	);
+});
+
+test("chart range reports empty data and gives all-zero data a finite scale", () => {
+	assert.equal(getNumericChartRange([]), null);
+	const zeroRange = getNumericChartRange([
+		{ id: "zero", label: "Zero", value: 0, error: null },
+	]);
+	assert.ok(zeroRange);
+	assert.equal(zeroRange.min, 0);
+	assert.equal(zeroRange.max, 1);
+	assert.equal(zeroRange.zeroPosition, 0);
+	const extremeRange = getNumericChartRange([
+		{ id: "min", label: "Min", value: -Number.MAX_VALUE, error: null },
+		{ id: "max", label: "Max", value: Number.MAX_VALUE, error: null },
+	]);
+	assert.ok(extremeRange);
+	assert.equal(extremeRange.span, 2);
+	assert.equal(extremeRange.zeroPosition, 50);
 });
