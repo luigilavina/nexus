@@ -27,6 +27,12 @@ import {
 	type TableColumn,
 	type TableRow,
 } from "./workspace-table-row-sorting";
+import {
+	getWritableColumns,
+	getTableCellDisplayValue,
+	hasValidFormulaErrors,
+	isFormulaColumn,
+} from "./workspace-table-formula-display";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -86,10 +92,11 @@ function isTableRow(
 
 	const values = row.values as Record<string, unknown>;
 	const columnsById = new Map(columns.map((column) => [column.id, column]));
-	return Object.entries(values).every(([columnId, entry]) => {
+	const validValues = Object.entries(values).every(([columnId, entry]) => {
 		const column = columnsById.get(columnId);
 		return column !== undefined && matchesColumnType(entry, column.type);
 	});
+	return validValues && hasValidFormulaErrors(row.formulaErrors, columns);
 }
 
 function compareRows(left: TableRow, right: TableRow): number {
@@ -369,7 +376,7 @@ export default function WorkspaceTableRows({
 		const rowId = editingRowId;
 		const isEditing = rowId !== null;
 		const values: Record<string, RowValue> = {};
-		for (const column of columns) {
+		for (const column of getWritableColumns(columns)) {
 			const value = inputValues[column.id];
 			switch (column.type) {
 				case "TEXT":
@@ -497,7 +504,7 @@ export default function WorkspaceTableRows({
 
 	function beginEdit(row: TableRow) {
 		const values: Record<string, string | boolean> = {};
-		for (const column of columns) {
+		for (const column of getWritableColumns(columns)) {
 			const value = row.values[column.id];
 			values[column.id] =
 				column.type === "BOOLEAN"
@@ -577,10 +584,7 @@ export default function WorkspaceTableRows({
 	}
 
 	function renderValue(column: TableColumn, row: TableRow): string {
-		const value = row.values[column.id];
-		if (value === undefined) return "—";
-		if (column.type === "BOOLEAN") return value ? "Yes" : "No";
-		return String(value);
+		return getTableCellDisplayValue(column, row);
 	}
 
 	return (
@@ -815,7 +819,13 @@ export default function WorkspaceTableRows({
 														type="button"
 													>
 														{column.name}{" "}
-														<span className="text-xs">({column.type})</span>
+														<span className="text-xs">
+															({column.type}
+															{isFormulaColumn(column)
+																? " · Formula · read-only"
+																: ""}
+															)
+														</span>
 														<span aria-hidden="true">
 															{isSorted
 																? rowSort.direction === "ascending"
@@ -837,7 +847,17 @@ export default function WorkspaceTableRows({
 										<tr key={row.id}>
 											{columns.map((column) => (
 												<td className="px-3 py-2" key={column.id}>
-													{renderValue(column, row)}
+													{row.formulaErrors?.[column.id] ? (
+														<span
+															aria-label={`${row.formulaErrors[column.id]} formula error`}
+															className="text-amber-200"
+															role="img"
+														>
+															{renderValue(column, row)}
+														</span>
+													) : (
+														renderValue(column, row)
+													)}
 												</td>
 											))}
 											<td className="px-3 py-2">
@@ -1002,7 +1022,7 @@ export default function WorkspaceTableRows({
 					{editingRowId ? "Edit row" : "Add a row"}
 				</h5>
 				<div className="grid gap-3 sm:grid-cols-2">
-					{columns.map((column) => (
+					{getWritableColumns(columns).map((column) => (
 						<div className="space-y-1" key={column.id}>
 							<label
 								className="block text-sm font-medium"

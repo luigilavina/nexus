@@ -1,10 +1,17 @@
 export type ColumnType = "TEXT" | "NUMBER" | "DATE" | "BOOLEAN";
-export type TableColumn = { id: string; name: string; type: ColumnType };
+export type FormulaErrorCode = "#DIV/0!" | "#NUM!";
+export type TableColumn = {
+	id: string;
+	name: string;
+	type: ColumnType;
+	formula?: string | null;
+};
 export type RowValue = string | number | boolean;
 export type TableRow = {
 	id: string;
 	tableId: string;
 	values: Record<string, RowValue>;
+	formulaErrors?: Record<string, FormulaErrorCode>;
 	createdAt: string;
 	updatedAt: string;
 };
