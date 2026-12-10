@@ -1,0 +1,263 @@
+"use client";
+
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+
+type CustomTable = {
+	id: string;
+	workspaceId: string;
+	name: string;
+	createdAt: string;
+	updatedAt: string;
+};
+
+type LoadStatus = "loading" | "ready" | "error";
+type Feedback = { kind: "error" | "success"; message: string };
+
+type Props = {
+	workspaceId: string;
+	onSessionExpired: () => void;
+};
+
+const API_BASE_URL = (
+	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
+).replace(/\/+$/, "");
+
+function isCustomTable(
+	value: unknown,
+	workspaceId: string,
+): value is CustomTable {
+	if (typeof value !== "object" || value === null) return false;
+	const table = value as Record<string, unknown>;
+	return (
+		typeof table.id === "string" &&
+		table.workspaceId === workspaceId &&
+		typeof table.name === "string" &&
+		typeof table.createdAt === "string" &&
+		typeof table.updatedAt === "string"
+	);
+}
+
+function compareTables(left: CustomTable, right: CustomTable): number {
+	return (
+		left.createdAt.localeCompare(right.createdAt) ||
+		left.id.localeCompare(right.id)
+	);
+}
+
+export default function WorkspaceCustomTables({
+	workspaceId,
+	onSessionExpired,
+}: Props) {
+	const [tables, setTables] = useState<CustomTable[]>([]);
+	const [status, setStatus] = useState<LoadStatus>("loading");
+	const [name, setName] = useState("");
+	const [submitting, setSubmitting] = useState(false);
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
+	const requestId = useRef(0);
+
+	const loadTables = useCallback(async () => {
+		const currentRequestId = ++requestId.current;
+		setStatus("loading");
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables`,
+				{ credentials: "include", cache: "no-store" },
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (!response.ok) throw new Error("Table lookup failed.");
+
+			const payload: unknown = await response.json();
+			if (
+				!Array.isArray(payload) ||
+				!payload.every((table) => isCustomTable(table, workspaceId))
+			) {
+				throw new Error("Table response was invalid.");
+			}
+			if (currentRequestId !== requestId.current) return;
+
+			setTables([...payload].sort(compareTables));
+			setStatus("ready");
+		} catch {
+			if (currentRequestId === requestId.current) setStatus("error");
+		}
+	}, [onSessionExpired, workspaceId]);
+
+	useEffect(() => {
+		void loadTables();
+		return () => {
+			requestId.current += 1;
+		};
+	}, [loadTables]);
+
+	async function createTable(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const trimmedName = name.trim();
+		if (trimmedName.length < 1 || trimmedName.length > 100) {
+			setFeedback({
+				kind: "error",
+				message: "Enter a table name from 1 to 100 characters.",
+			});
+			return;
+		}
+
+		setSubmitting(true);
+		setFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables`,
+				{
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ name: trimmedName }),
+				},
+			);
+
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 400) {
+				setFeedback({
+					kind: "error",
+					message: "Check the table name and try again.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				setFeedback({
+					kind: "error",
+					message: "This workspace is no longer available.",
+				});
+				return;
+			}
+			if (!response.ok) {
+				setFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+				});
+				await loadTables();
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (!isCustomTable(payload, workspaceId)) {
+				setFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+				});
+				await loadTables();
+				return;
+			}
+
+			setTables((current) => [...current, payload].sort(compareTables));
+			setStatus("ready");
+			setName("");
+			setFeedback({ kind: "success", message: "Table created." });
+		} catch {
+			setFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+			});
+			await loadTables();
+		} finally {
+			setSubmitting(false);
+		}
+	}
+
+	return (
+		<section
+			aria-labelledby="workspace-tables-heading"
+			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+		>
+			<h2 className="font-medium" id="workspace-tables-heading">
+				Workspace tables
+			</h2>
+			{status === "loading" ? (
+				<p className="mt-3 text-sm text-slate-300" role="status">
+					Loading tables…
+				</p>
+			) : status === "error" ? (
+				<div className="mt-3 space-y-3" role="alert">
+					<p className="text-sm text-rose-200">
+						Nexus could not load these tables. Check workspace access or your
+						connection, then try again.
+					</p>
+					<button
+						className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+						onClick={() => void loadTables()}
+						type="button"
+					>
+						Try again
+					</button>
+				</div>
+			) : tables.length === 0 ? (
+				<p className="mt-3 text-sm text-slate-300" role="status">
+					This workspace has no tables yet.
+				</p>
+			) : (
+				<ul
+					aria-label="Custom tables"
+					className="mt-3 grid gap-2 sm:grid-cols-2"
+				>
+					{tables.map((table) => (
+						<li
+							className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
+							key={table.id}
+						>
+							{table.name}
+						</li>
+					))}
+				</ul>
+			)}
+
+			<form className="mt-4 space-y-3" onSubmit={createTable}>
+				<label className="sr-only" htmlFor="workspace-table-name">
+					Table name
+				</label>
+				<input
+					className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+					disabled={status === "loading" || submitting}
+					id="workspace-table-name"
+					maxLength={100}
+					minLength={1}
+					onChange={(event) => setName(event.target.value)}
+					placeholder="Table name"
+					required
+					value={name}
+				/>
+				{feedback ? (
+					<p
+						className={
+							feedback.kind === "error"
+								? "text-sm text-rose-200"
+								: "text-sm text-emerald-200"
+						}
+						role={feedback.kind === "error" ? "alert" : "status"}
+					>
+						{feedback.message}
+					</p>
+				) : null}
+				<button
+					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
+					disabled={status === "loading" || submitting}
+					type="submit"
+				>
+					{submitting ? "Creating table…" : "Create table"}
+				</button>
+			</form>
+		</section>
+	);
+}
