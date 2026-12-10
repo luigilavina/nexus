@@ -406,6 +406,15 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"a 390px mobile viewport",
 			[webServer, chromeDriver],
 		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+				)) < -100,
+			"the closed mobile navigation to move off canvas",
+			[webServer, chromeDriver],
+		);
 
 		const closedMobile = await executeScript(
 			sessionId,
