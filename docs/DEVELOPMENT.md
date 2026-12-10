@@ -39,6 +39,8 @@ Use `POST /auth/login` with the same `email` and `password` fields to sign in. T
 
 Create a private workspace with `POST /workspaces` while signed in, using a JSON body such as `{"name":"Personal workspace"}`. The creator receives a workspace membership in the same database transaction. Read it with `GET /workspaces/{id}`; only a signed-in member can access it. Requests without a valid session return HTTP 401, and missing or non-member workspaces return HTTP 404. Workspace creation requires an `Origin` matching `WEB_ORIGIN`. Registration does not create a workspace automatically.
 
+Create a project in a workspace with `POST /workspaces/{workspaceId}/projects` and a JSON body such as `{"name":"Planning"}`. List projects with `GET /workspaces/{workspaceId}/projects`. Both endpoints require a valid session and workspace membership; requests for a missing workspace or a workspace where the user is not a member return HTTP 404. Project names are trimmed and must contain 1 to 100 characters. Creation also requires an `Origin` matching `WEB_ORIGIN`.
+
 Run the API checks from the repository root.
 
 ```sh
