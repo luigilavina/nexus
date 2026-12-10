@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	type ChangeEvent,
 	type FormEvent,
 	useCallback,
 	useEffect,
@@ -13,6 +14,11 @@ import {
 	filterTableRowsByTypedValue,
 	type TypedRowFilter,
 } from "./workspace-table-row-filtering";
+import {
+	type CsvImportPreview,
+	MAX_CSV_IMPORT_BYTES,
+	parseCustomTableCsv,
+} from "./workspace-table-row-import";
 import {
 	type ColumnType,
 	type RowSort,
@@ -113,6 +119,14 @@ export default function WorkspaceTableRows({
 		useState<TypedRowFilter | null>(null);
 	const [filterFeedback, setFilterFeedback] = useState<string | null>(null);
 	const [exportFeedback, setExportFeedback] = useState<string | null>(null);
+	const [csvPreview, setCsvPreview] = useState<{
+		fileName: string;
+		preview: CsvImportPreview;
+	} | null>(null);
+	const [csvImporting, setCsvImporting] = useState(false);
+	const [csvImportFeedback, setCsvImportFeedback] = useState<string | null>(
+		null,
+	);
 	const [submitting, setSubmitting] = useState(false);
 	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
@@ -120,6 +134,7 @@ export default function WorkspaceTableRows({
 		message: string;
 	} | null>(null);
 	const requestId = useRef(0);
+	const csvSelectionId = useRef(0);
 
 	const loadRows = useCallback(async () => {
 		const currentRequestId = ++requestId.current;
@@ -152,6 +167,7 @@ export default function WorkspaceTableRows({
 	}, [columns, onSessionExpired, tableId, workspaceId]);
 
 	useEffect(() => {
+		csvSelectionId.current += 1;
 		setRows([]);
 		setInputValues({});
 		setEditingRowId(null);
@@ -162,6 +178,8 @@ export default function WorkspaceTableRows({
 		setActiveTypedFilter(null);
 		setFilterFeedback(null);
 		setExportFeedback(null);
+		setCsvPreview(null);
+		setCsvImportFeedback(null);
 		setFeedback(null);
 		void loadRows();
 		return () => {
@@ -246,6 +264,103 @@ export default function WorkspaceTableRows({
 			setExportFeedback("CSV download started.");
 		} catch {
 			setExportFeedback("Nexus could not prepare the CSV download.");
+		}
+	}
+
+	async function selectCsvFile(event: ChangeEvent<HTMLInputElement>) {
+		const input = event.currentTarget;
+		const file = input.files?.[0];
+		input.value = "";
+		if (!file) return;
+		const selectionId = ++csvSelectionId.current;
+		setCsvPreview(null);
+		setCsvImportFeedback(null);
+		if (file.size > MAX_CSV_IMPORT_BYTES) {
+			setCsvPreview({
+				fileName: file.name,
+				preview: {
+					rows: [],
+					errors: ["CSV files must be 64 KiB or smaller."],
+				},
+			});
+			return;
+		}
+
+		try {
+			const preview = parseCustomTableCsv(await file.text(), columns);
+			if (selectionId !== csvSelectionId.current) return;
+			setCsvPreview({ fileName: file.name, preview });
+		} catch {
+			if (selectionId !== csvSelectionId.current) return;
+			setCsvPreview({
+				fileName: file.name,
+				preview: { rows: [], errors: ["The CSV file could not be read."] },
+			});
+		}
+	}
+
+	async function importCsvRows() {
+		if (!csvPreview || csvPreview.preview.errors.length > 0) return;
+		const { rows } = csvPreview.preview;
+		if (rows.length === 0) return;
+		if (!window.confirm(`Import ${rows.length} rows into this table?`)) return;
+
+		const importRequestId = requestId.current;
+		setCsvImporting(true);
+		setCsvImportFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${tableId}/rows/bulk`,
+				{
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						rows: rows.map(({ values }) => ({ values })),
+					}),
+				},
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (importRequestId !== requestId.current) return;
+			if (response.status === 400) {
+				setCsvImportFeedback(
+					"The API rejected this CSV import. Review the file and try again.",
+				);
+				return;
+			}
+			if (response.status === 404) {
+				setCsvImportFeedback("This table is no longer available.");
+				return;
+			}
+			if (!response.ok) throw new Error("CSV import outcome is uncertain.");
+
+			const payload: unknown = await response.json();
+			if (
+				importRequestId !== requestId.current ||
+				!Array.isArray(payload) ||
+				payload.length !== rows.length ||
+				!payload.every((row) => isTableRow(row, tableId, columns))
+			) {
+				if (importRequestId !== requestId.current) return;
+				throw new Error("CSV import outcome is uncertain.");
+			}
+
+			setRows((current) => [...current, ...payload].sort(compareRows));
+			setStatus("ready");
+			setCsvPreview(null);
+			setCsvImportFeedback(`Imported ${payload.length} rows.`);
+		} catch {
+			if (importRequestId !== requestId.current) return;
+			setCsvPreview(null);
+			setCsvImportFeedback(
+				"Nexus could not confirm whether the import completed. The row list was refreshed; select and review the file again before another attempt.",
+			);
+			await loadRows();
+		} finally {
+			setCsvImporting(false);
 		}
 	}
 
@@ -730,7 +845,11 @@ export default function WorkspaceTableRows({
 													<button
 														aria-label={`Edit row ${rowIndex + 1}`}
 														className="rounded-lg border border-slate-600 px-3 py-1 text-sm disabled:opacity-60"
-														disabled={submitting || deletingRowId !== null}
+														disabled={
+															submitting ||
+															deletingRowId !== null ||
+															csvImporting
+														}
 														onClick={() => beginEdit(row)}
 														type="button"
 													>
@@ -739,7 +858,11 @@ export default function WorkspaceTableRows({
 													<button
 														aria-label={`Delete row ${rowIndex + 1}`}
 														className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-200 disabled:opacity-60"
-														disabled={submitting || deletingRowId !== null}
+														disabled={
+															submitting ||
+															deletingRowId !== null ||
+															csvImporting
+														}
 														onClick={() => void deleteRow(row.id)}
 														type="button"
 													>
@@ -755,6 +878,124 @@ export default function WorkspaceTableRows({
 					)}
 				</div>
 			)}
+
+			<section
+				aria-labelledby="workspace-table-csv-import-heading"
+				className="mt-4 space-y-3"
+			>
+				<h5 className="font-medium" id="workspace-table-csv-import-heading">
+					Import rows from CSV
+				</h5>
+				<div className="flex flex-col gap-1">
+					<label className="text-sm font-medium" htmlFor="table-row-csv-file">
+						Choose a CSV file
+					</label>
+					<input
+						accept=".csv,text/csv"
+						className="block w-full max-w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-slate-100"
+						disabled={
+							status !== "ready" ||
+							submitting ||
+							deletingRowId !== null ||
+							csvImporting
+						}
+						id="table-row-csv-file"
+						aria-describedby="table-row-csv-help"
+						onChange={(event) => void selectCsvFile(event)}
+						type="file"
+					/>
+					<p className="text-xs text-slate-400" id="table-row-csv-help">
+						CSV files up to 64 KiB with 1 to 100 data rows are supported. The
+						file is read in this browser and sent only after confirmation.
+					</p>
+				</div>
+				{csvPreview ? (
+					<div className="space-y-3 rounded-lg border border-slate-700 p-3">
+						<p className="text-sm" role="status">
+							Preview for {csvPreview.fileName}:{" "}
+							{csvPreview.preview.rows.length} valid rows.
+						</p>
+						{csvPreview.preview.errors.length > 0 ? (
+							<ul
+								className="list-inside list-disc space-y-1 text-sm text-rose-200"
+								role="alert"
+							>
+								{csvPreview.preview.errors.map((error) => (
+									<li key={error}>{error}</li>
+								))}
+							</ul>
+						) : null}
+						{csvPreview.preview.rows.length > 0 ? (
+							<div className="space-y-2">
+								<p className="text-xs text-slate-400">
+									Previewing the first{" "}
+									{Math.min(5, csvPreview.preview.rows.length)} of{" "}
+									{csvPreview.preview.rows.length} rows.
+								</p>
+								<div className="overflow-x-auto rounded-lg border border-slate-700">
+									<table className="min-w-full text-left text-sm">
+										<caption className="sr-only">CSV import preview</caption>
+										<thead className="bg-slate-800 text-slate-200">
+											<tr>
+												{columns.map((column) => (
+													<th className="px-3 py-2" key={column.id} scope="col">
+														{column.name}
+													</th>
+												))}
+											</tr>
+										</thead>
+										<tbody className="divide-y divide-slate-700">
+											{csvPreview.preview.rows.slice(0, 5).map((row) => (
+												<tr key={`csv-preview-${row.rowNumber}`}>
+													{columns.map((column) => (
+														<td className="max-w-64 px-3 py-2" key={column.id}>
+															{row.values[column.id] === undefined
+																? "—"
+																: String(row.values[column.id])}
+														</td>
+													))}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+							</div>
+						) : null}
+						<div className="flex flex-wrap gap-2">
+							<button
+								className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+								disabled={csvImporting}
+								onClick={() => {
+									csvSelectionId.current += 1;
+									setCsvPreview(null);
+								}}
+								type="button"
+							>
+								Clear preview
+							</button>
+							<button
+								className="rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
+								disabled={
+									csvImporting ||
+									csvPreview.preview.errors.length > 0 ||
+									csvPreview.preview.rows.length === 0
+								}
+								onClick={() => void importCsvRows()}
+								type="button"
+							>
+								{csvImporting
+									? "Importing rows…"
+									: `Import ${csvPreview.preview.rows.length} rows`}
+							</button>
+						</div>
+					</div>
+				) : null}
+				{csvImportFeedback ? (
+					<p className="text-sm text-slate-300" role="status">
+						{csvImportFeedback}
+					</p>
+				) : null}
+			</section>
 
 			<form className="mt-4 space-y-3" onSubmit={saveRow}>
 				<h5 className="font-medium">
@@ -774,7 +1015,10 @@ export default function WorkspaceTableRows({
 									checked={inputValues[column.id] === true}
 									className="h-5 w-5 rounded border-slate-600 accent-emerald-400"
 									disabled={
-										status === "loading" || submitting || deletingRowId !== null
+										status === "loading" ||
+										submitting ||
+										deletingRowId !== null ||
+										csvImporting
 									}
 									id={`row-${column.id}`}
 									onChange={(event) =>
@@ -789,7 +1033,10 @@ export default function WorkspaceTableRows({
 								<input
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
 									disabled={
-										status === "loading" || submitting || deletingRowId !== null
+										status === "loading" ||
+										submitting ||
+										deletingRowId !== null ||
+										csvImporting
 									}
 									id={`row-${column.id}`}
 									step={column.type === "NUMBER" ? "any" : undefined}
@@ -833,7 +1080,12 @@ export default function WorkspaceTableRows({
 				) : null}
 				<button
 					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
-					disabled={status !== "ready" || submitting || deletingRowId !== null}
+					disabled={
+						status !== "ready" ||
+						submitting ||
+						deletingRowId !== null ||
+						csvImporting
+					}
 					type="submit"
 				>
 					{submitting
@@ -847,7 +1099,7 @@ export default function WorkspaceTableRows({
 				{editingRowId ? (
 					<button
 						className="rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold disabled:opacity-60"
-						disabled={submitting || deletingRowId !== null}
+						disabled={submitting || deletingRowId !== null || csvImporting}
 						onClick={cancelEdit}
 						type="button"
 					>
