@@ -238,6 +238,11 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(unauthenticatedWorkspace.status, 401);
 
+  const unauthenticatedWorkspaceList = await request("/workspaces", {
+    method: "GET",
+  });
+  assert.equal(unauthenticatedWorkspaceList.status, 401);
+
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
     body: { name: "Private integration workspace" },
@@ -287,6 +292,19 @@ test("registration, authentication, and private workspace authorization are enfo
     createdAt: storedWorkspace.createdAt.toISOString(),
   });
 
+  const ownerWorkspaceList = await request("/workspaces", {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(ownerWorkspaceList.status, 200);
+  assert.deepEqual(await ownerWorkspaceList.json(), [
+    {
+      id: workspace.id,
+      name: "Private integration workspace",
+      createdAt: storedWorkspace.createdAt.toISOString(),
+    },
+  ]);
+
   const extraWorkspaceField = await request("/workspaces", {
     method: "POST",
     body: { name: "Invalid workspace", ownerId: responseUser.id },
@@ -322,6 +340,13 @@ test("registration, authentication, and private workspace authorization are enfo
     cookie: otherCookie,
   });
   assert.equal(nonMemberRead.status, 404);
+
+  const emptyWorkspaceList = await request("/workspaces", {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(emptyWorkspaceList.status, 200);
+  assert.deepEqual(await emptyWorkspaceList.json(), []);
 
   const unauthenticatedProjectList = await request(
     `/workspaces/${workspace.id}/projects`,
@@ -742,6 +767,33 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(otherWorkspaceResponse.status, 201);
   const otherWorkspace = await otherWorkspaceResponse.json();
+  const otherWorkspaceRecord = await prisma.workspace.findUnique({
+    where: { id: otherWorkspace.id },
+  });
+  assert.ok(otherWorkspaceRecord);
+  const ownerWorkspaceListAfterOtherCreation = await request("/workspaces", {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.deepEqual(await ownerWorkspaceListAfterOtherCreation.json(), [
+    {
+      id: workspace.id,
+      name: "Private integration workspace",
+      createdAt: storedWorkspace.createdAt.toISOString(),
+    },
+  ]);
+  const otherWorkspaceList = await request("/workspaces", {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(otherWorkspaceList.status, 200);
+  assert.deepEqual(await otherWorkspaceList.json(), [
+    {
+      id: otherWorkspace.id,
+      name: "Other private workspace",
+      createdAt: otherWorkspaceRecord.createdAt.toISOString(),
+    },
+  ]);
   const otherProjectResponse = await request(
     `/workspaces/${otherWorkspace.id}/projects`,
     {

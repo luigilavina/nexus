@@ -29,6 +29,12 @@ export class WorkspacesController {
     return this.workspaceService.create(input, request.user.id);
   }
 
+  @Get()
+  @UseGuards(SessionGuard)
+  list(@Req() request: AuthenticatedRequest) {
+    return this.workspaceService.list(request.user.id);
+  }
+
   @Get(":id")
   @UseGuards(SessionGuard)
   getById(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
