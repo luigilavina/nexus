@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import WorkspaceTableRows from "./workspace-table-rows";
 
 type CustomTable = {
 	id: string;
@@ -406,6 +407,9 @@ export default function WorkspaceCustomTables({
 								onClick={() => {
 									if (table.id !== selectedTableId) {
 										columnsRequestId.current += 1;
+										setColumns([]);
+										setColumnsStatus("loading");
+										setColumnFeedback(null);
 									}
 									setSelectedTableId(table.id);
 								}}
@@ -568,6 +572,15 @@ export default function WorkspaceCustomTables({
 							{columnSubmitting ? "Creating column…" : "Add column"}
 						</button>
 					</form>
+					{columnsStatus === "ready" && columns.length > 0 ? (
+						<WorkspaceTableRows
+							key={selectedTableId}
+							columns={columns}
+							onSessionExpired={onSessionExpired}
+							tableId={selectedTableId}
+							workspaceId={workspaceId}
+						/>
+					) : null}
 				</section>
 			) : null}
 		</section>
