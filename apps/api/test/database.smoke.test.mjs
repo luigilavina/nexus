@@ -279,6 +279,16 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(unauthenticatedColumnCreate.status, 401);
+  const unauthenticatedRows = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/rows",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedRows.status, 401);
+  const unauthenticatedRowCreate = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/rows",
+    { body: { values: {} }, origin: "http://localhost:3000" },
+  );
+  assert.equal(unauthenticatedRowCreate.status, 401);
 
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
@@ -418,6 +428,120 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(mismatchedWorkspaceColumns.status, 404);
 
+  const tableRowsPath = `${workspaceTablesPath}/${createdTable.id}/rows`;
+  const invalidRowsBody = await request(tableRowsPath, {
+    body: { values: [], ignored: true },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidRowsBody.status, 400);
+  const extraRowsField = await request(tableRowsPath, {
+    body: { values: {}, metadata: "unexpected" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraRowsField.status, 400);
+  const unknownRowColumn = await request(tableRowsPath, {
+    body: {
+      values: { "00000000-0000-4000-8000-000000000004": "Unknown" },
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unknownRowColumn.status, 400);
+  const prototypeKeyRowColumn = await request(tableRowsPath, {
+    body: JSON.parse('{"values":{"__proto__":"Unknown"}}'),
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(prototypeKeyRowColumn.status, 400);
+
+  const [textColumn, numberColumn, dateColumn, booleanColumn] = createdColumns;
+  const invalidTextValue = await request(tableRowsPath, {
+    body: { values: { [textColumn.id]: 42 } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidTextValue.status, 400);
+  const invalidNumberValue = await request(tableRowsPath, {
+    body: { values: { [numberColumn.id]: "42" } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidNumberValue.status, 400);
+  const invalidDateValue = await request(tableRowsPath, {
+    body: { values: { [dateColumn.id]: "2026-02-30" } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidDateValue.status, 400);
+  const invalidBooleanValue = await request(tableRowsPath, {
+    body: { values: { [booleanColumn.id]: "true" } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidBooleanValue.status, 400);
+  const nullRowValue = await request(tableRowsPath, {
+    body: { values: { [textColumn.id]: null } },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nullRowValue.status, 400);
+
+  const rowValues = {
+    [textColumn.id]: "First item",
+    [numberColumn.id]: 12.5,
+    [dateColumn.id]: "2026-12-10",
+    [booleanColumn.id]: true,
+  };
+  const firstRowResponse = await request(tableRowsPath, {
+    body: { values: rowValues },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(firstRowResponse.status, 201);
+  const firstRow = await firstRowResponse.json();
+  assert.equal(firstRow.tableId, createdTable.id);
+  assert.deepEqual(firstRow.values, rowValues);
+  assert.equal(firstRow.createdAt, firstRow.updatedAt);
+  assert.deepEqual(
+    await prisma.tableRow.findUnique({ where: { id: firstRow.id } }),
+    {
+      id: firstRow.id,
+      tableId: createdTable.id,
+      values: rowValues,
+      createdAt: new Date(firstRow.createdAt),
+      updatedAt: new Date(firstRow.updatedAt),
+    },
+  );
+
+  const emptyRowResponse = await request(tableRowsPath, {
+    body: { values: {} },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(emptyRowResponse.status, 201);
+  const emptyRow = await emptyRowResponse.json();
+  assert.deepEqual(emptyRow.values, {});
+
+  const listedRowsResponse = await request(tableRowsPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(listedRowsResponse.status, 200);
+  const expectedRowOrder = [firstRow, emptyRow].sort(
+    (left, right) =>
+      left.createdAt.localeCompare(right.createdAt) ||
+      left.id.localeCompare(right.id),
+  );
+  assert.deepEqual(await listedRowsResponse.json(), expectedRowOrder);
+
+  const mismatchedWorkspaceRows = await request(
+    `/workspaces/00000000-0000-4000-8000-000000000003/tables/${createdTable.id}/rows`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(mismatchedWorkspaceRows.status, 404);
+
   const unauthenticatedRead = await request(`/workspaces/${workspace.id}`, {
     method: "GET",
   });
@@ -528,6 +652,17 @@ test("registration, authentication, and private workspace authorization are enfo
     origin: "http://localhost:3000",
   });
   assert.equal(nonMemberColumnCreate.status, 404);
+  const nonMemberRows = await request(tableRowsPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberRows.status, 404);
+  const nonMemberRowCreate = await request(tableRowsPath, {
+    body: { values: {} },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberRowCreate.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
@@ -1456,9 +1591,16 @@ test("registration, authentication, and private workspace authorization are enfo
   const cascadeColumn = await prisma.tableColumn.create({
     data: { tableId: cascadeTable.id, name: "Temporary", type: "TEXT" },
   });
+  const cascadeRow = await prisma.tableRow.create({
+    data: { tableId: cascadeTable.id, values: { [cascadeColumn.id]: "value" } },
+  });
   await prisma.customTable.delete({ where: { id: cascadeTable.id } });
   assert.equal(
     await prisma.tableColumn.findUnique({ where: { id: cascadeColumn.id } }),
+    null,
+  );
+  assert.equal(
+    await prisma.tableRow.findUnique({ where: { id: cascadeRow.id } }),
     null,
   );
   await prisma.workspace.delete({ where: { id: cascadeWorkspace.id } });
