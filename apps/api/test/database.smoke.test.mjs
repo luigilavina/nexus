@@ -445,7 +445,7 @@ test("registration, authentication, and private workspace authorization are enfo
     `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
     {
       method: "POST",
-      body: { title: "  Review project plan  " },
+      body: { title: "  Review project plan  ", dueDate: "2026-02-28" },
       cookie: ownerCookie,
       origin: "http://localhost:3000",
     },
@@ -456,6 +456,7 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(task.projectId, project.id);
   assert.equal(task.status, "TODO");
   assert.equal(task.priority, "MEDIUM");
+  assert.equal(task.dueDate, "2026-02-28");
 
   const taskDetailPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${task.id}`;
   const unauthenticatedTaskRead = await request(taskDetailPath, {
@@ -468,7 +469,9 @@ test("registration, authentication, and private workspace authorization are enfo
     cookie: ownerCookie,
   });
   assert.equal(taskDetail.status, 200);
-  assert.equal((await taskDetail.json()).status, "TODO");
+  const initialTaskDetail = await taskDetail.json();
+  assert.equal(initialTaskDetail.status, "TODO");
+  assert.equal(initialTaskDetail.dueDate, "2026-02-28");
 
   const updateTask = async (body) =>
     request(taskDetailPath, {
@@ -481,13 +484,22 @@ test("registration, authentication, and private workspace authorization are enfo
     title: "  Updated project plan  ",
     status: "IN_PROGRESS",
     priority: "HIGH",
+    dueDate: "2026-03-15",
   });
   assert.equal(updatedTaskResponse.status, 200);
   assert.deepEqual(
-    (({ title, status, priority }) => ({ title, status, priority }))(
-      await updatedTaskResponse.json(),
-    ),
-    { title: "Updated project plan", status: "IN_PROGRESS", priority: "HIGH" },
+    (({ title, status, priority, dueDate }) => ({
+      title,
+      status,
+      priority,
+      dueDate,
+    }))(await updatedTaskResponse.json()),
+    {
+      title: "Updated project plan",
+      status: "IN_PROGRESS",
+      priority: "HIGH",
+      dueDate: "2026-03-15",
+    },
   );
 
   for (const status of ["TODO", "IN_PROGRESS", "DONE"]) {
@@ -503,12 +515,27 @@ test("registration, authentication, and private workspace authorization are enfo
     { title: " " },
     { status: "BLOCKED" },
     { priority: "URGENT" },
+    { dueDate: "2026-3-15" },
+    { dueDate: "2026-02-30" },
+    { dueDate: "2026-03-15T00:00:00.000Z" },
     {},
-    { dueDate: "2026-12-31" },
   ]) {
     const response = await updateTask(body);
     assert.equal(response.status, 400);
   }
+
+  const clearDueDateResponse = await updateTask({ dueDate: null });
+  assert.equal(clearDueDateResponse.status, 200);
+  assert.equal((await clearDueDateResponse.json()).dueDate, null);
+  const restoreDueDateResponse = await updateTask({ dueDate: "2026-03-15" });
+  assert.equal(restoreDueDateResponse.status, 200);
+  assert.equal((await restoreDueDateResponse.json()).dueDate, "2026-03-15");
+  const leapDayResponse = await updateTask({ dueDate: "2024-02-29" });
+  assert.equal(leapDayResponse.status, 200);
+  assert.equal((await leapDayResponse.json()).dueDate, "2024-02-29");
+  const finalDueDateResponse = await updateTask({ dueDate: "2026-03-15" });
+  assert.equal(finalDueDateResponse.status, 200);
+  assert.equal((await finalDueDateResponse.json()).dueDate, "2026-03-15");
 
   const unauthenticatedTaskUpdate = await request(taskDetailPath, {
     method: "PATCH",
@@ -553,6 +580,16 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(invalidTask.status, 400);
+  const invalidTaskDueDate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "Invalid task date", dueDate: "2026-02-30" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(invalidTaskDueDate.status, 400);
 
   const ownerTasksResponse = await request(
     `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
@@ -561,12 +598,13 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(ownerTasksResponse.status, 200);
   assert.deepEqual(
     (await ownerTasksResponse.json()).map(
-      ({ id, projectId, title, status, priority }) => ({
+      ({ id, projectId, title, status, priority, dueDate }) => ({
         id,
         projectId,
         title,
         status,
         priority,
+        dueDate,
       }),
     ),
     [
@@ -576,6 +614,7 @@ test("registration, authentication, and private workspace authorization are enfo
         title: "Updated project plan",
         status: "DONE",
         priority: "HIGH",
+        dueDate: "2026-03-15",
       },
     ],
   );
@@ -585,6 +624,7 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(persistedTask.title, "Updated project plan");
   assert.equal(persistedTask.status, "DONE");
   assert.equal(persistedTask.priority, "HIGH");
+  assert.equal(persistedTask.dueDate.toISOString().slice(0, 10), "2026-03-15");
   const finalTaskDetail = await request(taskDetailPath, {
     method: "GET",
     cookie: ownerCookie,
@@ -594,6 +634,7 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(finalTask.title, "Updated project plan");
   assert.equal(finalTask.status, "DONE");
   assert.equal(finalTask.priority, "HIGH");
+  assert.equal(finalTask.dueDate, "2026-03-15");
 
   const disposableTaskResponse = await request(
     `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
@@ -605,6 +646,7 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(disposableTaskResponse.status, 201);
   const disposableTask = await disposableTaskResponse.json();
+  assert.equal(disposableTask.dueDate, null);
   const disposableTaskPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${disposableTask.id}`;
 
   const unauthenticatedTaskDelete = await request(disposableTaskPath, {
