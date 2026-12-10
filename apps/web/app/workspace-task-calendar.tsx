@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,6 +11,7 @@ type Task = {
 
 type Project = { id: string; name: string };
 type LoadStatus = "idle" | "loading" | "ready" | "error";
+type ViewMode = "month" | "week";
 
 type Props = {
 	workspaceId: string;
@@ -31,6 +32,12 @@ const calendarDateFormatter = new Intl.DateTimeFormat("en-US", {
 const monthFormatter = new Intl.DateTimeFormat("en-US", {
 	month: "long",
 	year: "numeric",
+	timeZone: "UTC",
+});
+const weekDateFormatter = new Intl.DateTimeFormat("en-US", {
+	weekday: "short",
+	month: "short",
+	day: "numeric",
 	timeZone: "UTC",
 });
 
@@ -72,9 +79,10 @@ export default function WorkspaceTaskCalendar({
 	const [isOpen, setIsOpen] = useState(false);
 	const [loadStatus, setLoadStatus] = useState<LoadStatus>("idle");
 	const [tasks, setTasks] = useState<Task[]>([]);
-	const [visibleMonth, setVisibleMonth] = useState(() => {
+	const [viewMode, setViewMode] = useState<ViewMode>("month");
+	const [focusedDateKey, setFocusedDateKey] = useState(() => {
 		const today = new Date();
-		return { year: today.getFullYear(), month: today.getMonth() };
+		return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 	});
 	const requestId = useRef(0);
 
@@ -132,27 +140,39 @@ export default function WorkspaceTaskCalendar({
 		() => new Map(projects.map((project) => [project.id, project.name])),
 		[projects],
 	);
-	const monthStart = new Date(
-		Date.UTC(visibleMonth.year, visibleMonth.month, 1),
-	);
-	const monthPrefix = `${visibleMonth.year}-${String(visibleMonth.month + 1).padStart(2, "0")}`;
+	const focusDate = new Date(`${focusedDateKey}T00:00:00Z`);
+	const focusYear = focusDate.getUTCFullYear();
+	const focusMonth = focusDate.getUTCMonth();
+	const focusDay = focusDate.getUTCDate();
+	const monthStart = new Date(Date.UTC(focusYear, focusMonth, 1));
+	const monthPrefix = `${focusYear}-${String(focusMonth + 1).padStart(2, "0")}`;
 	const firstDayOffset = (monthStart.getUTCDay() + 6) % 7;
 	const daysInMonth = new Date(
-		Date.UTC(visibleMonth.year, visibleMonth.month + 1, 0),
+		Date.UTC(focusYear, focusMonth + 1, 0),
 	).getUTCDate();
 	const cellCount = Math.ceil((firstDayOffset + daysInMonth) / 7) * 7;
-	const firstCell = new Date(
-		Date.UTC(visibleMonth.year, visibleMonth.month, 1 - firstDayOffset),
+	const monthFirstCell = new Date(
+		Date.UTC(focusYear, focusMonth, 1 - firstDayOffset),
 	);
-	const calendarDays = Array.from({ length: cellCount }, (_, index) => {
-		const date = new Date(firstCell);
-		date.setUTCDate(firstCell.getUTCDate() + index);
+	const monthDays = Array.from({ length: cellCount }, (_, index) => {
+		const date = new Date(monthFirstCell);
+		date.setUTCDate(monthFirstCell.getUTCDate() + index);
 		return toDateKey(date);
 	});
+	const weekStartOffset = (focusDate.getUTCDay() + 6) % 7;
+	const weekStart = new Date(
+		Date.UTC(focusYear, focusMonth, focusDay - weekStartOffset),
+	);
+	const weekDays = Array.from({ length: 7 }, (_, index) => {
+		const date = new Date(weekStart);
+		date.setUTCDate(weekStart.getUTCDate() + index);
+		return toDateKey(date);
+	});
+	const calendarDays = viewMode === "month" ? monthDays : weekDays;
 	const tasksByDate = useMemo(() => {
 		const byDate = new Map<string, Task[]>();
 		for (const task of tasks) {
-			if (!task.dueDate?.startsWith(`${monthPrefix}-`)) continue;
+			if (!task.dueDate) continue;
 			const dayTasks = byDate.get(task.dueDate) ?? [];
 			dayTasks.push(task);
 			byDate.set(task.dueDate, dayTasks);
@@ -161,19 +181,23 @@ export default function WorkspaceTaskCalendar({
 			dayTasks.sort((first, second) => first.title.localeCompare(second.title));
 		}
 		return byDate;
-	}, [monthPrefix, tasks]);
+	}, [tasks]);
+	const hasPeriodTasks = calendarDays.some(
+		(dateKey) =>
+			(viewMode === "week" || dateKey.startsWith(`${monthPrefix}-`)) &&
+			tasksByDate.has(dateKey),
+	);
 	const monthTitle = monthFormatter.format(monthStart);
+	const weekTitle = `${calendarDateFormatter.format(new Date(`${weekDays[0]}T00:00:00Z`))} to ${calendarDateFormatter.format(new Date(`${weekDays[6]}T00:00:00Z`))}`;
+	const periodTitle = viewMode === "month" ? monthTitle : weekTitle;
 
-	function changeMonth(offset: number) {
-		const nextMonth = new Date(
-			Date.UTC(visibleMonth.year, visibleMonth.month + offset, 1),
-		);
-		setVisibleMonth({
-			year: nextMonth.getUTCFullYear(),
-			month: nextMonth.getUTCMonth(),
-		});
+	function changePeriod(offset: number) {
+		const nextDate =
+			viewMode === "month"
+				? new Date(Date.UTC(focusYear, focusMonth + offset, 1))
+				: new Date(Date.UTC(focusYear, focusMonth, focusDay + offset * 7));
+		setFocusedDateKey(toDateKey(nextDate));
 	}
-
 	return (
 		<details
 			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
@@ -184,22 +208,44 @@ export default function WorkspaceTaskCalendar({
 				Workspace calendar
 			</summary>
 			<div className="mt-4 space-y-4">
-				<div className="flex items-center justify-between gap-3">
+				<fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
+					<legend className="sr-only">Calendar view</legend>
 					<button
-						aria-label="Previous month"
+						aria-pressed={viewMode === "month"}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						onClick={() => setViewMode("month")}
+						type="button"
+					>
+						Month
+					</button>
+					<button
+						aria-pressed={viewMode === "week"}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "week" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						onClick={() => setViewMode("week")}
+						type="button"
+					>
+						Week
+					</button>
+				</fieldset>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<button
+						aria-label={`Previous ${viewMode}`}
 						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
-						onClick={() => changeMonth(-1)}
+						onClick={() => changePeriod(-1)}
 						type="button"
 					>
 						Previous
 					</button>
-					<h3 aria-live="polite" className="font-medium">
-						{monthTitle}
+					<h3
+						aria-live="polite"
+						className="flex-1 text-center text-sm font-medium sm:text-base"
+					>
+						{periodTitle}
 					</h3>
 					<button
-						aria-label="Next month"
+						aria-label={`Next ${viewMode}`}
 						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
-						onClick={() => changeMonth(1)}
+						onClick={() => changePeriod(1)}
 						type="button"
 					>
 						Next
@@ -225,38 +271,49 @@ export default function WorkspaceTaskCalendar({
 					</div>
 				) : (
 					<>
-						{loadStatus === "ready" && tasksByDate.size === 0 ? (
+						{loadStatus === "ready" && !hasPeriodTasks ? (
 							<p className="text-sm text-slate-300" role="status">
-								No tasks with due dates in this month.
+								No tasks with due dates in this {viewMode}.
 							</p>
 						) : null}
-						<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-300 sm:gap-2">
-							{weekdays.map((weekday) => (
-								<p className="py-1 font-medium" key={weekday}>
-									{weekday}
-								</p>
-							))}
-						</div>
+						{viewMode === "month" ? (
+							<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-300 sm:gap-2">
+								{weekdays.map((weekday) => (
+									<p className="py-1 font-medium" key={weekday}>
+										{weekday}
+									</p>
+								))}
+							</div>
+						) : null}
 						<ol
-							aria-label={`${monthTitle} calendar days`}
-							className="grid grid-cols-7 gap-1 sm:gap-2"
+							aria-label={`${periodTitle} calendar days`}
+							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : "grid-cols-7"}`}
 						>
 							{calendarDays.map((dateKey) => {
-								const isCurrentMonth = dateKey.startsWith(`${monthPrefix}-`);
-								const dayTasks = tasksByDate.get(dateKey) ?? [];
+								const isCurrentMonth =
+									viewMode === "week" || dateKey.startsWith(`${monthPrefix}-`);
+								const dayTasks =
+									viewMode === "week" || isCurrentMonth
+										? (tasksByDate.get(dateKey) ?? [])
+										: [];
 								const day = Number(dateKey.slice(-2));
-								const dateLabel = calendarDateFormatter.format(
-									new Date(`${dateKey}T00:00:00Z`),
-								);
+								const date = new Date(`${dateKey}T00:00:00Z`);
+								const dateLabel = calendarDateFormatter.format(date);
 
 								return (
 									<li
-										className={`min-h-24 min-w-0 rounded-md border border-slate-700 p-1 sm:min-h-32 sm:p-2 ${isCurrentMonth ? "bg-slate-950" : "bg-slate-900/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border border-slate-700 p-1 sm:p-2 ${isCurrentMonth ? "bg-slate-950" : "bg-slate-900/40 text-slate-500"}`}
 										key={dateKey}
 									>
 										<time className="text-xs font-medium" dateTime={dateKey}>
-											<span aria-hidden="true">{day}</span>
-											<span className="sr-only">{dateLabel}</span>
+											{viewMode === "week" ? (
+												weekDateFormatter.format(date)
+											) : (
+												<>
+													<span aria-hidden="true">{day}</span>
+													<span className="sr-only">{dateLabel}</span>
+												</>
+											)}
 										</time>
 										{dayTasks.length > 0 ? (
 											<ul className="mt-1 space-y-1">
