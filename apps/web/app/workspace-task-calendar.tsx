@@ -1,12 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 type Task = {
 	id: string;
 	projectId: string;
 	title: string;
 	dueDate: string | null;
+};
+
+type CalendarEvent = {
+	id: string;
+	workspaceId: string;
+	title: string;
+	eventDate: string;
+	createdAt: string;
 };
 
 type Project = { id: string; name: string };
@@ -67,6 +82,21 @@ function isTaskForProject(value: unknown, projectId: string): value is Task {
 	);
 }
 
+function isEventForWorkspace(
+	value: unknown,
+	workspaceId: string,
+): value is CalendarEvent {
+	if (typeof value !== "object" || value === null) return false;
+	const event = value as Record<string, unknown>;
+	return (
+		typeof event.id === "string" &&
+		event.workspaceId === workspaceId &&
+		typeof event.title === "string" &&
+		isCalendarDate(event.eventDate) &&
+		typeof event.createdAt === "string"
+	);
+}
+
 function toDateKey(date: Date): string {
 	return date.toISOString().slice(0, 10);
 }
@@ -79,6 +109,15 @@ export default function WorkspaceTaskCalendar({
 	const [isOpen, setIsOpen] = useState(false);
 	const [loadStatus, setLoadStatus] = useState<LoadStatus>("idle");
 	const [tasks, setTasks] = useState<Task[]>([]);
+	const [events, setEvents] = useState<CalendarEvent[]>([]);
+	const [showEventForm, setShowEventForm] = useState(false);
+	const [eventTitle, setEventTitle] = useState("");
+	const [eventDate, setEventDate] = useState("");
+	const [submittingEvent, setSubmittingEvent] = useState(false);
+	const [eventFeedback, setEventFeedback] = useState<{
+		kind: "error" | "success";
+		message: string;
+	} | null>(null);
 	const [viewMode, setViewMode] = useState<ViewMode>("month");
 	const [focusedDateKey, setFocusedDateKey] = useState(() => {
 		const today = new Date();
@@ -92,35 +131,58 @@ export default function WorkspaceTaskCalendar({
 		let sessionExpired = false;
 
 		try {
-			const taskLists = await Promise.all(
-				projects.map(async (project) => {
-					const response = await fetch(
-						`${API_BASE_URL}/workspaces/${workspaceId}/projects/${project.id}/tasks`,
-						{ credentials: "include", cache: "no-store" },
-					);
+			const [taskLists, eventResponse] = await Promise.all([
+				Promise.all(
+					projects.map(async (project) => {
+						const response = await fetch(
+							`${API_BASE_URL}/workspaces/${workspaceId}/projects/${project.id}/tasks`,
+							{ credentials: "include", cache: "no-store" },
+						);
 
-					if (response.status === 401) {
-						if (!sessionExpired) {
-							sessionExpired = true;
-							onSessionExpired();
+						if (response.status === 401) {
+							if (!sessionExpired) {
+								sessionExpired = true;
+								onSessionExpired();
+							}
+							throw new Error("Session expired.");
 						}
-						throw new Error("Session expired.");
-					}
-					if (!response.ok) throw new Error("Task lookup failed.");
+						if (!response.ok) throw new Error("Task lookup failed.");
 
-					const payload: unknown = await response.json();
-					if (
-						!Array.isArray(payload) ||
-						!payload.every((task) => isTaskForProject(task, project.id))
-					) {
-						throw new Error("Task response was invalid.");
-					}
-					return payload as Task[];
+						const payload: unknown = await response.json();
+						if (
+							!Array.isArray(payload) ||
+							!payload.every((task) => isTaskForProject(task, project.id))
+						) {
+							throw new Error("Task response was invalid.");
+						}
+						return payload as Task[];
+					}),
+				),
+				fetch(`${API_BASE_URL}/workspaces/${workspaceId}/events`, {
+					credentials: "include",
+					cache: "no-store",
 				}),
-			);
+			]);
+
+			if (eventResponse.status === 401) {
+				if (!sessionExpired) {
+					sessionExpired = true;
+					onSessionExpired();
+				}
+				throw new Error("Session expired.");
+			}
+			if (!eventResponse.ok) throw new Error("Event lookup failed.");
+			const eventPayload: unknown = await eventResponse.json();
+			if (
+				!Array.isArray(eventPayload) ||
+				!eventPayload.every((event) => isEventForWorkspace(event, workspaceId))
+			) {
+				throw new Error("Event response was invalid.");
+			}
 
 			if (currentRequestId !== requestId.current) return;
 			setTasks(taskLists.flat());
+			setEvents(eventPayload);
 			setLoadStatus("ready");
 		} catch {
 			if (currentRequestId === requestId.current && !sessionExpired) {
@@ -140,6 +202,20 @@ export default function WorkspaceTaskCalendar({
 		() => new Map(projects.map((project) => [project.id, project.name])),
 		[projects],
 	);
+	const eventsByDate = useMemo(() => {
+		const byDate = new Map<string, CalendarEvent[]>();
+		for (const event of events) {
+			const dayEvents = byDate.get(event.eventDate) ?? [];
+			dayEvents.push(event);
+			byDate.set(event.eventDate, dayEvents);
+		}
+		for (const dayEvents of byDate.values()) {
+			dayEvents.sort((first, second) =>
+				first.title.localeCompare(second.title),
+			);
+		}
+		return byDate;
+	}, [events]);
 	const focusDate = new Date(`${focusedDateKey}T00:00:00Z`);
 	const focusYear = focusDate.getUTCFullYear();
 	const focusMonth = focusDate.getUTCMonth();
@@ -184,10 +260,10 @@ export default function WorkspaceTaskCalendar({
 		}
 		return byDate;
 	}, [tasks]);
-	const hasPeriodTasks = calendarDays.some(
+	const hasPeriodItems = calendarDays.some(
 		(dateKey) =>
 			(viewMode !== "month" || dateKey.startsWith(`${monthPrefix}-`)) &&
-			tasksByDate.has(dateKey),
+			(tasksByDate.has(dateKey) || eventsByDate.has(dateKey)),
 	);
 	const monthTitle = monthFormatter.format(monthStart);
 	const weekTitle = `${calendarDateFormatter.format(new Date(`${weekDays[0]}T00:00:00Z`))} to ${calendarDateFormatter.format(new Date(`${weekDays[6]}T00:00:00Z`))}`;
@@ -197,6 +273,86 @@ export default function WorkspaceTaskCalendar({
 			: viewMode === "week"
 				? weekTitle
 				: calendarDateFormatter.format(focusDate);
+
+	async function createEvent(submitEvent: FormEvent<HTMLFormElement>) {
+		submitEvent.preventDefault();
+		const title = eventTitle.trim();
+		if (title.length < 1 || title.length > 100 || !isCalendarDate(eventDate)) {
+			setEventFeedback({
+				kind: "error",
+				message:
+					"Enter an event title from 1 to 100 characters and a valid date.",
+			});
+			return;
+		}
+
+		setSubmittingEvent(true);
+		setEventFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/events`,
+				{
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ title, eventDate }),
+				},
+			);
+
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 400) {
+				setEventFeedback({
+					kind: "error",
+					message: "Check the event title and date, then try again.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				setEventFeedback({
+					kind: "error",
+					message: "This workspace is no longer available.",
+				});
+				return;
+			}
+			if (!response.ok) {
+				setEventFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+				});
+				await loadTasks();
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (!isEventForWorkspace(payload, workspaceId)) {
+				setEventFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+				});
+				await loadTasks();
+				return;
+			}
+
+			setEvents((current) => [...current, payload]);
+			setEventTitle("");
+			setShowEventForm(false);
+			setEventFeedback({ kind: "success", message: "Event created." });
+		} catch {
+			setEventFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+			});
+			await loadTasks();
+		} finally {
+			setSubmittingEvent(false);
+		}
+	}
 
 	function changePeriod(offset: number) {
 		const nextDate =
@@ -272,6 +428,85 @@ export default function WorkspaceTaskCalendar({
 						Next
 					</button>
 				</div>
+				<div className="flex flex-wrap items-center gap-3">
+					<button
+						aria-controls="calendar-event-form"
+						aria-expanded={showEventForm}
+						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
+						disabled={loadStatus !== "ready" || submittingEvent}
+						onClick={() => {
+							setEventFeedback(null);
+							if (showEventForm) {
+								setShowEventForm(false);
+								return;
+							}
+							setEventDate(focusedDateKey);
+							setShowEventForm(true);
+						}}
+						type="button"
+					>
+						{showEventForm ? "Cancel event" : "Add event"}
+					</button>
+					{eventFeedback ? (
+						<p
+							className={`text-sm ${eventFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+							role={eventFeedback.kind === "error" ? "alert" : "status"}
+						>
+							{eventFeedback.message}
+						</p>
+					) : null}
+				</div>
+				{showEventForm ? (
+					<form
+						className="space-y-3 rounded-lg border border-slate-700 p-4"
+						id="calendar-event-form"
+						onSubmit={createEvent}
+					>
+						<div>
+							<label
+								className="mb-2 block text-sm font-medium"
+								htmlFor="calendar-event-title"
+							>
+								Event title
+							</label>
+							<input
+								className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+								disabled={submittingEvent}
+								id="calendar-event-title"
+								maxLength={100}
+								minLength={1}
+								onChange={(event) => setEventTitle(event.target.value)}
+								placeholder="Event title"
+								required
+								value={eventTitle}
+							/>
+						</div>
+						<div>
+							<label
+								className="mb-2 block text-sm font-medium"
+								htmlFor="calendar-event-date"
+							>
+								Event date
+							</label>
+							<input
+								className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+								disabled={submittingEvent}
+								id="calendar-event-date"
+								onChange={(event) => setEventDate(event.target.value)}
+								required
+								type="date"
+								value={eventDate}
+							/>
+						</div>
+						<button
+							className="rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+							disabled={submittingEvent}
+							type="submit"
+						>
+							{submittingEvent ? "Creating event…" : "Create event"}
+						</button>
+					</form>
+				) : null}
 				{loadStatus === "loading" ? (
 					<p className="text-sm text-slate-300" role="status">
 						Loading calendar tasksâ€¦
@@ -292,11 +527,11 @@ export default function WorkspaceTaskCalendar({
 					</div>
 				) : (
 					<>
-						{loadStatus === "ready" && !hasPeriodTasks ? (
+						{loadStatus === "ready" && !hasPeriodItems ? (
 							<p className="text-sm text-slate-300" role="status">
 								{viewMode === "day"
-									? "No tasks with due dates on this day."
-									: `No tasks with due dates in this ${viewMode}.`}
+									? "No tasks or events on this day."
+									: `No tasks or events in this ${viewMode}.`}
 							</p>
 						) : null}
 						{viewMode === "month" ? (
@@ -318,6 +553,10 @@ export default function WorkspaceTaskCalendar({
 								const dayTasks =
 									viewMode !== "month" || isCurrentMonth
 										? (tasksByDate.get(dateKey) ?? [])
+										: [];
+								const dayEvents =
+									viewMode !== "month" || isCurrentMonth
+										? (eventsByDate.get(dateKey) ?? [])
 										: [];
 								const day = Number(dateKey.slice(-2));
 								const date = new Date(`${dateKey}T00:00:00Z`);
@@ -355,6 +594,23 @@ export default function WorkspaceTaskCalendar({
 												))}
 											</ul>
 										) : null}
+										{dayEvents.length > 0 ? (
+											<ul className="mt-1 space-y-1">
+												{dayEvents.map((event) => (
+													<li
+														className="break-words rounded bg-indigo-950 px-1 py-1 text-left text-[11px] text-indigo-100 sm:px-2 sm:text-xs"
+														key={event.id}
+													>
+														<span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-300">
+															Event
+														</span>
+														<span className="block font-medium">
+															{event.title}
+														</span>
+													</li>
+												))}
+											</ul>
+										) : null}
 									</li>
 								);
 							})}
@@ -364,7 +620,7 @@ export default function WorkspaceTaskCalendar({
 				{loadStatus !== "error" ? (
 					<button
 						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
-						disabled={loadStatus === "loading"}
+						disabled={loadStatus === "loading" || submittingEvent}
 						onClick={() => void loadTasks()}
 						type="button"
 					>
