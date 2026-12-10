@@ -1,4 +1,5 @@
 import type { TableColumn, TableRow } from "./workspace-table-row-sorting";
+import { isFormulaColumn } from "./workspace-table-formula-display.ts";
 
 function escapeCsvCell(value: string, protectFormula: boolean): string {
 	const safeValue =
@@ -23,12 +24,13 @@ export function serializeRowsToCsv(
 		.join(",");
 	const records = rows.map((row) =>
 		columns
-			.map((column) =>
-				escapeCsvCell(
-					serializeValue(row.values[column.id]),
-					column.type === "TEXT",
-				),
-			)
+			.map((column) => {
+				const value = row.formulaErrors?.[column.id] ?? row.values[column.id];
+				return escapeCsvCell(
+					serializeValue(value),
+					column.type === "TEXT" && !isFormulaColumn(column),
+				);
+			})
 			.join(","),
 	);
 	return `${[header, ...records].join("\r\n")}\r\n`;

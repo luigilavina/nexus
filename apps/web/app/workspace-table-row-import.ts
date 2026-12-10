@@ -3,6 +3,10 @@ import type {
 	RowValue,
 	TableColumn,
 } from "./workspace-table-row-sorting";
+import {
+	getWritableColumns,
+	isFormulaColumn,
+} from "./workspace-table-formula-display.ts";
 
 export const MAX_CSV_IMPORT_BYTES = 64 * 1024;
 export const MAX_CSV_IMPORT_ROWS = 100;
@@ -136,14 +140,17 @@ export function parseCustomTableCsv(
 
 	const headers = records[0] ?? [];
 	const errors: string[] = [];
+	const knownColumnNames = new Set(columns.map((column) => column.name));
 	if (
-		headers.length !== columns.length ||
 		new Set(headers).size !== headers.length ||
-		columns.some((column) => !headers.includes(column.name))
+		headers.some((header) => !knownColumnNames.has(header)) ||
+		getWritableColumns(columns).some((column) => !headers.includes(column.name))
 	) {
 		return {
 			rows: [],
-			errors: ["CSV headers must uniquely match every column in this table."],
+			errors: [
+				"CSV headers must be unique, match table columns, and include every writable column.",
+			],
 		};
 	}
 
@@ -172,6 +179,7 @@ export function parseCustomTableCsv(
 				rowIsValid = false;
 				break;
 			}
+			if (isFormulaColumn(column)) continue;
 			const parsed = parseValue(cell, column.type);
 			const isBlank =
 				cell === "" || (column.type !== "TEXT" && cell.trim() === "");

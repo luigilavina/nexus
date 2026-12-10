@@ -4,6 +4,7 @@ import {
 	MAX_CSV_IMPORT_BYTES,
 	parseCustomTableCsv,
 } from "./workspace-table-row-import.ts";
+import { serializeRowsToCsv } from "./workspace-table-row-csv.ts";
 import type { TableColumn } from "./workspace-table-row-sorting.ts";
 
 const columns: TableColumn[] = [
@@ -43,11 +44,71 @@ test("parses BOM, CRLF, reordered headers, quoting, and empty cells", () => {
 
 test("rejects duplicate or non-matching headers", () => {
 	assert.deepEqual(parseCustomTableCsv("Name,Name\na,b", columns).errors, [
-		"CSV headers must uniquely match every column in this table.",
+		"CSV headers must be unique, match table columns, and include every writable column.",
 	]);
 	assert.deepEqual(parseCustomTableCsv("Name\na", columns).errors, [
-		"CSV headers must uniquely match every column in this table.",
+		"CSV headers must be unique, match table columns, and include every writable column.",
 	]);
+});
+
+test("requires writable headers and ignores included formula values", () => {
+	const formulaColumns: TableColumn[] = [
+		...columns,
+		{
+			id: "total",
+			name: "Total",
+			type: "NUMBER",
+			formula: "@amount * 2",
+		},
+	];
+	const exported = serializeRowsToCsv(formulaColumns, [
+		{
+			id: "computed",
+			tableId: "table-1",
+			values: {
+				name: "Plan",
+				amount: 3,
+				day: "2026-12-10",
+				active: true,
+				total: 6,
+			},
+			createdAt: "2026-01-01T00:00:00.000Z",
+			updatedAt: "2026-01-01T00:00:00.000Z",
+		},
+		{
+			id: "formula-error",
+			tableId: "table-1",
+			values: { amount: 0 },
+			formulaErrors: { total: "#DIV/0!" },
+			createdAt: "2026-01-02T00:00:00.000Z",
+			updatedAt: "2026-01-02T00:00:00.000Z",
+		},
+	]);
+	const preview = parseCustomTableCsv(exported, formulaColumns);
+
+	assert.deepEqual(preview.errors, []);
+	assert.deepEqual(preview.rows, [
+		{
+			rowNumber: 2,
+			values: {
+				name: "Plan",
+				amount: 3,
+				day: "2026-12-10",
+				active: true,
+			},
+		},
+		{
+			rowNumber: 3,
+			values: { amount: 0 },
+		},
+	]);
+	assert.deepEqual(
+		parseCustomTableCsv(
+			"Name,Amount,Day,Active\r\nPlan,3,2026-12-10,true\r\n",
+			formulaColumns,
+		).errors,
+		[],
+	);
 });
 
 test("reports row width and typed-value errors without returning partial rows", () => {

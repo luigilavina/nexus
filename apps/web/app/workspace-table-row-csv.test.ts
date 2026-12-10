@@ -47,6 +47,31 @@ test("prefixes formula-like text but preserves numeric values", () => {
 	assert.equal(csv, 'Name,Amount,Active,Empty\r\n"\'  =SUM(1,2)",-5,true,\r\n');
 });
 
+test("exports computed values, blank cells, and stable formula errors", () => {
+	const formulaColumns: TableColumn[] = [
+		...columns,
+		{
+			id: "total",
+			name: "Total",
+			type: "NUMBER",
+			formula: "@amount * 2",
+		},
+	];
+	const csv = serializeRowsToCsv(formulaColumns, [
+		row("computed", { amount: 3, total: 6 }),
+		row("blank", { amount: 0 }),
+		{
+			...row("error", { amount: 0 }),
+			formulaErrors: { total: "#DIV/0!" },
+		},
+	]);
+
+	assert.equal(
+		csv,
+		"Name,Amount,Active,Empty,Total\r\n,3,,,6\r\n,0,,,\r\n,0,,,#DIV/0!\r\n",
+	);
+});
+
 test("creates a filename from safe table ID characters only", () => {
 	assert.equal(
 		csvFilename("table/with spaces"),
