@@ -734,6 +734,22 @@ test("registration, authentication, and private workspace authorization are enfo
     completionRate: 33.3,
     overdueTasks: 1,
   });
+  const projectTaskAnalyticsResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks?projectId=${project.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(projectTaskAnalyticsResponse.status, 200);
+  assert.deepEqual(await projectTaskAnalyticsResponse.json(), {
+    totalTasks: 1,
+    countsByStatus: { TODO: 0, IN_PROGRESS: 0, DONE: 1 },
+    completionRate: 100,
+    overdueTasks: 0,
+  });
+  const invalidProjectTaskAnalytics = await request(
+    `/workspaces/${workspace.id}/analytics/tasks?projectId=invalid`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(invalidProjectTaskAnalytics.status, 404);
   const taskActivityResponse = await request(
     `/workspaces/${workspace.id}/analytics/tasks/activity`,
     { method: "GET", cookie: ownerCookie },
@@ -772,6 +788,23 @@ test("registration, authentication, and private workspace authorization are enfo
     taskActivity.reduce((total, item) => total + item.createdTasks, 0),
     3,
   );
+  const projectTaskActivityResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity?projectId=${project.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(projectTaskActivityResponse.status, 200);
+  assert.equal(
+    (await projectTaskActivityResponse.json()).reduce(
+      (total, item) => total + item.createdTasks,
+      0,
+    ),
+    1,
+  );
+  const invalidProjectTaskActivity = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity?projectId=invalid`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(invalidProjectTaskActivity.status, 404);
   const wrongProjectTaskRead = await request(
     `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${task.id}`,
     { method: "GET", cookie: ownerCookie },
@@ -1027,6 +1060,16 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(otherTaskResponse.status, 201);
+  const foreignProjectTaskAnalytics = await request(
+    `/workspaces/${workspace.id}/analytics/tasks?projectId=${otherProject.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(foreignProjectTaskAnalytics.status, 404);
+  const foreignProjectTaskActivity = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity?projectId=${otherProject.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(foreignProjectTaskActivity.status, 404);
   const isolatedTaskActivityResponse = await request(
     `/workspaces/${workspace.id}/analytics/tasks/activity`,
     { method: "GET", cookie: ownerCookie },
