@@ -425,6 +425,61 @@ test("registration, authentication, and private workspace authorization are enfo
     [{ id: project.id, workspaceId: workspace.id, name: "Updated project" }],
   );
 
+  const unauthenticatedTaskList = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedTaskList.status, 401);
+
+  const unauthenticatedTaskCreate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "Private task" },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedTaskCreate.status, 401);
+
+  const taskResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "  Review project plan  " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(taskResponse.status, 201);
+  const task = await taskResponse.json();
+  assert.equal(task.title, "Review project plan");
+  assert.equal(task.projectId, project.id);
+
+  const invalidTask = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "   " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(invalidTask.status, 400);
+
+  const ownerTasksResponse = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(ownerTasksResponse.status, 200);
+  assert.deepEqual(
+    (await ownerTasksResponse.json()).map(({ id, projectId, title }) => ({
+      id,
+      projectId,
+      title,
+    })),
+    [{ id: task.id, projectId: project.id, title: "Review project plan" }],
+  );
+
   const nonMemberProjectList = await request(
     `/workspaces/${workspace.id}/projects`,
     { method: "GET", cookie: otherCookie },
@@ -436,6 +491,23 @@ test("registration, authentication, and private workspace authorization are enfo
     { method: "GET", cookie: otherCookie },
   );
   assert.equal(nonMemberProjectRead.status, 404);
+
+  const nonMemberTaskList = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(nonMemberTaskList.status, 404);
+
+  const nonMemberTaskCreate = await request(
+    `/workspaces/${workspace.id}/projects/${project.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "Unauthorized task" },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(nonMemberTaskCreate.status, 404);
 
   const nonMemberProjectCreate = await request(
     `/workspaces/${workspace.id}/projects`,
@@ -477,11 +549,34 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(otherProjectResponse.status, 201);
+  const otherProject = await otherProjectResponse.json();
+  const otherTaskResponse = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${otherProject.id}/tasks`,
+    {
+      method: "POST",
+      body: { title: "Other workspace task" },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(otherTaskResponse.status, 201);
   const ownerReadOtherWorkspace = await request(
     `/workspaces/${otherWorkspace.id}/projects`,
     { method: "GET", cookie: ownerCookie },
   );
   assert.equal(ownerReadOtherWorkspace.status, 404);
+
+  const wrongWorkspaceTaskList = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${project.id}/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(wrongWorkspaceTaskList.status, 404);
+
+  const ownerReadOtherTasks = await request(
+    `/workspaces/${otherWorkspace.id}/projects/${otherProject.id}/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(ownerReadOtherTasks.status, 404);
 
   const wrongWorkspaceRead = await request(
     `/workspaces/${otherWorkspace.id}/projects/${project.id}`,
@@ -538,6 +633,7 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(deleteProjectResponse.status, 204);
+  assert.equal(await prisma.task.findUnique({ where: { id: task.id } }), null);
 
   const projectsAfterDelete = await request(
     `/workspaces/${workspace.id}/projects`,
