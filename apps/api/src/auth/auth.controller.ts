@@ -16,6 +16,7 @@ import { AuthService } from "./auth.service";
 import {
   getSessionCookieName,
   getSessionCookieOptions,
+  getSessionTokenFromCookieHeader,
   RequestOriginGuard,
   type SessionCookieOptions,
 } from "./session-security";
@@ -61,7 +62,9 @@ export class AuthController {
   @Get("session")
   @Header("Cache-Control", "no-store")
   getSession(@Req() request: AuthRequest) {
-    return this.authService.getSession(this.getSessionToken(request));
+    return this.authService.getSession(
+      getSessionTokenFromCookieHeader(request.headers.cookie),
+    );
   }
 
   @Post("logout")
@@ -71,28 +74,14 @@ export class AuthController {
     @Req() request: AuthRequest,
     @Res({ passthrough: true }) response: AuthResponse,
   ): Promise<void> {
-    await this.authService.logout(this.getSessionToken(request));
+    await this.authService.logout(
+      getSessionTokenFromCookieHeader(request.headers.cookie),
+    );
     response.clearCookie(getSessionCookieName(), {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
       path: "/",
     });
-  }
-
-  private getSessionToken(request: AuthRequest): string | undefined {
-    const cookieName = getSessionCookieName();
-    const cookies = request.headers.cookie?.split(";") ?? [];
-
-    for (const cookie of cookies) {
-      const separator = cookie.indexOf("=");
-      if (separator < 0 || cookie.slice(0, separator).trim() !== cookieName) {
-        continue;
-      }
-
-      return cookie.slice(separator + 1).trim();
-    }
-
-    return undefined;
   }
 }
