@@ -1,6 +1,36 @@
-import { Body, Controller, Inject, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
+import {
+  getSessionCookieName,
+  getSessionCookieOptions,
+  RequestOriginGuard,
+  type SessionCookieOptions,
+} from "./session-security";
+
+interface AuthRequest {
+  headers: { cookie?: string };
+}
+
+interface AuthResponse {
+  cookie(name: string, value: string, options: SessionCookieOptions): void;
+  clearCookie(
+    name: string,
+    options: Omit<SessionCookieOptions, "maxAge">,
+  ): void;
+}
 
 @Controller("auth")
 export class AuthController {
@@ -10,5 +40,59 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   register(@Body() input: unknown) {
     return this.authService.register(input);
+  }
+
+  @Post("login")
+  @UseGuards(RequestOriginGuard, ThrottlerGuard)
+  async login(
+    @Body() input: unknown,
+    @Res({ passthrough: true }) response: AuthResponse,
+  ) {
+    const session = await this.authService.login(input);
+    response.cookie(
+      getSessionCookieName(),
+      session.token,
+      getSessionCookieOptions(),
+    );
+
+    return { user: session.user, expiresAt: session.expiresAt };
+  }
+
+  @Get("session")
+  @Header("Cache-Control", "no-store")
+  getSession(@Req() request: AuthRequest) {
+    return this.authService.getSession(this.getSessionToken(request));
+  }
+
+  @Post("logout")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(RequestOriginGuard)
+  async logout(
+    @Req() request: AuthRequest,
+    @Res({ passthrough: true }) response: AuthResponse,
+  ): Promise<void> {
+    await this.authService.logout(this.getSessionToken(request));
+    response.clearCookie(getSessionCookieName(), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+  }
+
+  private getSessionToken(request: AuthRequest): string | undefined {
+    const cookieName = getSessionCookieName();
+    const cookies = request.headers.cookie?.split(";") ?? [];
+
+    for (const cookie of cookies) {
+      const separator = cookie.indexOf("=");
+      if (separator < 0 || cookie.slice(0, separator).trim() !== cookieName) {
+        continue;
+      }
+
+      return cookie.slice(separator + 1).trim();
+    }
+
+    return undefined;
   }
 }

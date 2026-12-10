@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { argon2, randomUUID, timingSafeEqual } from "node:crypto";
+import { argon2, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { test } from "node:test";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../dist/app.module.js";
+import { getSessionCookieName } from "../dist/auth/session-security.js";
+import { configureCors } from "../dist/cors.config.js";
 import { PrismaService } from "../dist/prisma.service.js";
 
 function deriveArgon2id(password, salt) {
@@ -26,6 +28,7 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
   const app = await NestFactory.create(AppModule, {
     logger: false,
   });
+  configureCors(app);
   context.after(() => app.close());
 
   await app.listen(0, "127.0.0.1");
@@ -36,15 +39,51 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
   const shortPasswordEmail = `short-${randomUUID()}@example.com`;
   const extraFieldEmail = `extra-${randomUUID()}@example.com`;
   const password = "A fictional passphrase for integration tests";
-  const request = (body) =>
-    fetch(`${baseUrl}/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+  const cookieName = getSessionCookieName();
+  const request = (path, options = {}) => {
+    const headers = {};
+    if (options.body !== undefined) {
+      headers["content-type"] = "application/json";
+    }
+    if (options.origin) {
+      headers.origin = options.origin;
+    }
+    if (options.cookie) {
+      headers.cookie = options.cookie;
+    }
+
+    return fetch(`${baseUrl}${path}`, {
+      method: options.method ?? "POST",
+      headers,
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: AbortSignal.timeout(5_000),
     });
+  };
+  const register = (body) => request("/auth/register", { body });
+  const sessionRequest = (cookie) =>
+    request("/auth/session", { method: "GET", cookie });
 
-  const success = await request({ email, password });
+  const preflight = await fetch(`${baseUrl}/auth/login`, {
+    method: "OPTIONS",
+    headers: {
+      origin: "http://localhost:3000",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type",
+    },
+    signal: AbortSignal.timeout(5_000),
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(
+    preflight.headers.get("access-control-allow-origin"),
+    "http://localhost:3000",
+  );
+  assert.equal(
+    preflight.headers.get("access-control-allow-credentials"),
+    "true",
+  );
+
+  const success = await register({ email, password });
   assert.equal(success.status, 201);
   const responseUser = await success.json();
   assert.deepEqual(Object.keys(responseUser).sort(), [
@@ -78,10 +117,10 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
     true,
   );
 
-  const malformedEmail = await request({ email: "invalid", password });
+  const malformedEmail = await register({ email: "invalid", password });
   assert.equal(malformedEmail.status, 400);
 
-  const shortPassword = await request({
+  const shortPassword = await register({
     email: shortPasswordEmail,
     password: "short",
   });
@@ -91,7 +130,7 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
     null,
   );
 
-  const duplicate = await request({
+  const duplicate = await register({
     email,
     password: "Another fictional passphrase",
   });
@@ -102,7 +141,7 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
     error: "Conflict",
   });
 
-  const extraField = await request({
+  const extraField = await register({
     email: extraFieldEmail,
     password,
     role: "admin",
@@ -113,9 +152,95 @@ test("registration validates input, stores an Argon2id hash, and limits attempts
     null,
   );
 
-  const rateLimited = await request({
+  const rateLimited = await register({
     email: `limited-${randomUUID()}@example.com`,
     password,
   });
   assert.equal(rateLimited.status, 429);
+
+  const noSession = await sessionRequest(undefined);
+  assert.equal(noSession.status, 401);
+
+  const rejectedOrigin = await request("/auth/login", {
+    body: { email, password },
+    origin: "https://attacker.example",
+  });
+  assert.equal(rejectedOrigin.status, 403);
+
+  const rejectedMissingOrigin = await request("/auth/login", {
+    body: { email, password },
+  });
+  assert.equal(rejectedMissingOrigin.status, 403);
+
+  const invalidCredentials = await request("/auth/login", {
+    body: { email, password: "A different fictional passphrase" },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidCredentials.status, 401);
+
+  const unknownAccount = await request("/auth/login", {
+    body: { email: `unknown-${randomUUID()}@example.com`, password },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unknownAccount.status, 401);
+  assert.deepEqual(
+    await unknownAccount.json(),
+    await invalidCredentials.clone().json(),
+  );
+
+  const login = await request("/auth/login", {
+    body: { email, password },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(login.status, 201);
+  const loginResponse = await login.json();
+  assert.deepEqual(Object.keys(loginResponse).sort(), ["expiresAt", "user"]);
+  assert.deepEqual(loginResponse.user, {
+    id: responseUser.id,
+    email: normalizedEmail,
+  });
+  const setCookie = login.headers.get("set-cookie");
+  assert.ok(setCookie?.startsWith(`${cookieName}=`));
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  assert.match(setCookie, /Path=\//i);
+
+  const sessionToken = setCookie.split(";")[0].slice(cookieName.length + 1);
+  const sessionCookie = `${cookieName}=${sessionToken}`;
+  const tokenHash = createHash("sha256")
+    .update(sessionToken, "utf8")
+    .digest("hex");
+  const storedSession = await prisma.session.findUnique({
+    where: { tokenHash },
+  });
+  assert.ok(storedSession);
+  assert.notEqual(storedSession.tokenHash, sessionToken);
+
+  const activeSession = await sessionRequest(sessionCookie);
+  assert.equal(activeSession.status, 200);
+  assert.equal(activeSession.headers.get("cache-control"), "no-store");
+  assert.equal(
+    activeSession.headers.get("access-control-allow-origin"),
+    "http://localhost:3000",
+  );
+  assert.equal(
+    activeSession.headers.get("access-control-allow-credentials"),
+    "true",
+  );
+  assert.deepEqual(await activeSession.json(), {
+    id: responseUser.id,
+    email: normalizedEmail,
+  });
+
+  const logout = await request("/auth/logout", {
+    method: "POST",
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(logout.status, 204);
+  assert.ok(logout.headers.get("set-cookie")?.startsWith(`${cookieName}=`));
+  assert.equal(await prisma.session.findUnique({ where: { tokenHash } }), null);
+
+  const revokedSession = await sessionRequest(sessionCookie);
+  assert.equal(revokedSession.status, 401);
 });

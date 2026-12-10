@@ -1,11 +1,13 @@
-import { argon2, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual, argon2 } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
   Inject,
   Injectable,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma.service";
+import { SESSION_TTL_MS } from "./session-security";
 
 const ARGON2_PARAMETERS = {
   parallelism: 1,
@@ -14,7 +16,9 @@ const ARGON2_PARAMETERS = {
   passes: 2,
 };
 
-interface RegistrationInput {
+const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+interface Credentials {
   email: string;
   password: string;
 }
@@ -24,15 +28,19 @@ export class AuthService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async register(input: unknown) {
-    const { email, password } = this.validateInput(input);
-    const passwordHash = await this.hashPassword(password);
+    const credentials = this.parseCredentials(input);
+    if (!credentials) {
+      throw new BadRequestException("Invalid registration data.");
+    }
+
+    const passwordHash = await this.hashPassword(credentials.password);
 
     try {
       const user = await this.prisma.client.user.create({
-        data: { email, passwordHash },
+        data: { email: credentials.email, passwordHash },
       });
 
-      return { id: user.id, email: user.email, createdAt: user.createdAt };
+      return this.toPublicUser(user);
     } catch (error) {
       if (this.isUniqueConstraintError(error)) {
         throw new ConflictException(
@@ -44,9 +52,75 @@ export class AuthService {
     }
   }
 
-  private validateInput(input: unknown): RegistrationInput {
+  async login(input: unknown) {
+    const credentials = this.parseCredentials(input);
+    if (!credentials) {
+      const password = this.getCandidatePassword(input);
+      await this.derivePassword(password, randomBytes(16));
+      throw new UnauthorizedException("Invalid email or password.");
+    }
+
+    const user = await this.prisma.client.user.findUnique({
+      where: { email: credentials.email },
+    });
+
+    if (!user) {
+      await this.derivePassword(credentials.password, randomBytes(16));
+      throw new UnauthorizedException("Invalid email or password.");
+    }
+
+    if (!(await this.verifyPassword(credentials.password, user.passwordHash))) {
+      throw new UnauthorizedException("Invalid email or password.");
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    const tokenHash = this.hashSessionToken(token);
+
+    await this.prisma.client.session.create({
+      data: { userId: user.id, tokenHash, expiresAt },
+    });
+
+    return {
+      token,
+      expiresAt,
+      user: { id: user.id, email: user.email },
+    };
+  }
+
+  async getSession(token: string | undefined) {
+    if (!token || !SESSION_TOKEN_PATTERN.test(token)) {
+      throw new UnauthorizedException("A valid session is required.");
+    }
+
+    const session = await this.prisma.client.session.findUnique({
+      where: { tokenHash: this.hashSessionToken(token) },
+      include: { user: true },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException("A valid session is required.");
+    }
+
+    if (session.expiresAt.getTime() <= Date.now()) {
+      await this.prisma.client.session.delete({ where: { id: session.id } });
+      throw new UnauthorizedException("A valid session is required.");
+    }
+
+    return { id: session.user.id, email: session.user.email };
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    if (token && SESSION_TOKEN_PATTERN.test(token)) {
+      await this.prisma.client.session.deleteMany({
+        where: { tokenHash: this.hashSessionToken(token) },
+      });
+    }
+  }
+
+  private parseCredentials(input: unknown): Credentials | undefined {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
-      throw new BadRequestException("Invalid registration data.");
+      return undefined;
     }
 
     const fields = input as Record<string, unknown>;
@@ -59,7 +133,7 @@ export class AuthService {
       typeof email !== "string" ||
       typeof password !== "string"
     ) {
-      throw new BadRequestException("Invalid registration data.");
+      return undefined;
     }
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -70,15 +144,69 @@ export class AuthService {
     const passwordBytes = Buffer.byteLength(password, "utf8");
 
     if (!validEmail || passwordLength < 12 || passwordBytes > 128) {
-      throw new BadRequestException("Invalid registration data.");
+      return undefined;
     }
 
     return { email: normalizedEmail, password };
   }
 
+  private getCandidatePassword(input: unknown): string {
+    if (
+      typeof input === "object" &&
+      input !== null &&
+      "password" in input &&
+      typeof input.password === "string" &&
+      Buffer.byteLength(input.password, "utf8") <= 128
+    ) {
+      return input.password;
+    }
+
+    return "invalid-credentials";
+  }
+
   private async hashPassword(password: string): Promise<string> {
     const salt = randomBytes(16);
-    const derivedKey = await new Promise<Buffer>((resolve, reject) => {
+    const derivedKey = await this.derivePassword(password, salt);
+    const encode = (value: Buffer) =>
+      value.toString("base64").replace(/=+$/, "");
+
+    return `$argon2id$v=19$m=${ARGON2_PARAMETERS.memory},t=${ARGON2_PARAMETERS.passes},p=${ARGON2_PARAMETERS.parallelism}$${encode(salt)}$${encode(derivedKey)}`;
+  }
+
+  private async verifyPassword(
+    password: string,
+    storedHash: string,
+  ): Promise<boolean> {
+    const [, algorithm, version, parameters, saltValue, hashValue] =
+      storedHash.split("$");
+
+    if (
+      algorithm !== "argon2id" ||
+      version !== "v=19" ||
+      parameters !== "m=19456,t=2,p=1" ||
+      !/^[A-Za-z0-9+/]+$/.test(saltValue ?? "") ||
+      !/^[A-Za-z0-9+/]+$/.test(hashValue ?? "")
+    ) {
+      await this.derivePassword(password, randomBytes(16));
+      return false;
+    }
+
+    const salt = Buffer.from(saltValue, "base64");
+    const expectedHash = Buffer.from(hashValue, "base64");
+    if (
+      salt.length !== 16 ||
+      expectedHash.length !== ARGON2_PARAMETERS.tagLength
+    ) {
+      await this.derivePassword(password, randomBytes(16));
+      return false;
+    }
+
+    const actualHash = await this.derivePassword(password, salt);
+    return timingSafeEqual(actualHash, expectedHash);
+  }
+
+  private derivePassword(password: string, salt: Buffer): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
       argon2(
         "argon2id",
         {
@@ -86,13 +214,17 @@ export class AuthService {
           message: Buffer.from(password, "utf8"),
           nonce: salt,
         },
-        (error, key) => (error ? reject(error) : resolve(key)),
+        (error, derivedKey) => (error ? reject(error) : resolve(derivedKey)),
       );
     });
+  }
 
-    const encode = (value: Buffer) =>
-      value.toString("base64").replace(/=+$/, "");
-    return `$argon2id$v=19$m=${ARGON2_PARAMETERS.memory},t=${ARGON2_PARAMETERS.passes},p=${ARGON2_PARAMETERS.parallelism}$${encode(salt)}$${encode(derivedKey)}`;
+  private hashSessionToken(token: string): string {
+    return createHash("sha256").update(token, "utf8").digest("hex");
+  }
+
+  private toPublicUser(user: { id: string; email: string; createdAt: Date }) {
+    return { id: user.id, email: user.email, createdAt: user.createdAt };
   }
 
   private isUniqueConstraintError(error: unknown): boolean {
