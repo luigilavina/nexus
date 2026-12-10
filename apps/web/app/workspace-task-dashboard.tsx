@@ -17,6 +17,7 @@ type Summary = {
 	completionRate: number;
 	overdueTasks: number;
 };
+type ActivityPoint = { month: string; createdTasks: number };
 
 const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
@@ -27,6 +28,11 @@ const statusColumns: { status: TaskStatus; label: string }[] = [
 	{ status: "IN_PROGRESS", label: "In progress" },
 	{ status: "DONE", label: "Done" },
 ];
+const monthFormatter = new Intl.DateTimeFormat("en-US", {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
 
 function isAnalyticsSummary(value: unknown): value is Summary {
 	if (typeof value !== "object" || value === null) return false;
@@ -67,6 +73,26 @@ function isAnalyticsSummary(value: unknown): value is Summary {
 	return (summary.totalTasks as number) === todo + inProgress + done;
 }
 
+function isActivitySeries(value: unknown): value is ActivityPoint[] {
+	if (!Array.isArray(value) || value.length !== 12) return false;
+	let previousMonth = "";
+	for (const item of value) {
+		if (typeof item !== "object" || item === null) return false;
+		const point = item as Record<string, unknown>;
+		if (
+			typeof point.month !== "string" ||
+			!/^\d{4}-(0[1-9]|1[0-2])$/.test(point.month) ||
+			point.month <= previousMonth ||
+			!Number.isInteger(point.createdTasks) ||
+			(point.createdTasks as number) < 0
+		) {
+			return false;
+		}
+		previousMonth = point.month;
+	}
+	return true;
+}
+
 export default function WorkspaceTaskDashboard({
 	workspaceId,
 	onSessionExpired,
@@ -74,6 +100,7 @@ export default function WorkspaceTaskDashboard({
 	const [isOpen, setIsOpen] = useState(false);
 	const [status, setStatus] = useState<DashboardStatus>("idle");
 	const [summary, setSummary] = useState<Summary | null>(null);
+	const [activity, setActivity] = useState<ActivityPoint[]>([]);
 	const requestId = useRef(0);
 
 	const loadSummary = useCallback(async () => {
@@ -82,27 +109,39 @@ export default function WorkspaceTaskDashboard({
 		let sessionExpired = false;
 
 		try {
-			const response = await fetch(
-				`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks`,
-				{ credentials: "include", cache: "no-store" },
-			);
+			const [response, activityResponse] = await Promise.all([
+				fetch(`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks`, {
+					credentials: "include",
+					cache: "no-store",
+				}),
+				fetch(
+					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks/activity`,
+					{ credentials: "include", cache: "no-store" },
+				),
+			]);
 
-			if (response.status === 401) {
+			if (response.status === 401 || activityResponse.status === 401) {
 				if (!sessionExpired) {
 					sessionExpired = true;
 					onSessionExpired();
 				}
 				throw new Error("Session expired.");
 			}
-			if (!response.ok) throw new Error("Analytics lookup failed.");
+			if (!response.ok || !activityResponse.ok) {
+				throw new Error("Analytics lookup failed.");
+			}
 
-			const payload: unknown = await response.json();
-			if (!isAnalyticsSummary(payload)) {
+			const [payload, activityPayload]: [unknown, unknown] = await Promise.all([
+				response.json(),
+				activityResponse.json(),
+			]);
+			if (!isAnalyticsSummary(payload) || !isActivitySeries(activityPayload)) {
 				throw new Error("Analytics response was invalid.");
 			}
 
 			if (currentRequestId !== requestId.current) return;
 			setSummary(payload);
+			setActivity(activityPayload);
 			setStatus("ready");
 		} catch {
 			if (currentRequestId === requestId.current && !sessionExpired) {
@@ -117,6 +156,10 @@ export default function WorkspaceTaskDashboard({
 			requestId.current += 1;
 		};
 	}, [isOpen, loadSummary]);
+	const maxActivity = Math.max(
+		0,
+		...activity.map((point) => point.createdTasks),
+	);
 
 	return (
 		<details
@@ -147,38 +190,101 @@ export default function WorkspaceTaskDashboard({
 						</button>
 					</div>
 				) : (
-					<fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-3">
-						<legend className="sr-only">Workspace task analytics</legend>
-						<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-							<p className="text-sm text-slate-300">Total tasks</p>
-							<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-								{summary?.totalTasks ?? 0}
-							</p>
-						</div>
-						{statusColumns.map((column) => (
-							<div
-								className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3"
-								key={column.status}
-							>
-								<p className="text-sm text-slate-300">{column.label}</p>
+					<>
+						<fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-3">
+							<legend className="sr-only">Workspace task analytics</legend>
+							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
+								<p className="text-sm text-slate-300">Total tasks</p>
 								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-									{summary?.countsByStatus[column.status] ?? 0}
+									{summary?.totalTasks ?? 0}
 								</p>
 							</div>
-						))}
-						<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-							<p className="text-sm text-slate-300">Completion rate</p>
-							<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-								{summary?.completionRate ?? 0}%
-							</p>
-						</div>
-						<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-							<p className="text-sm text-slate-300">Overdue tasks</p>
-							<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-								{summary?.overdueTasks ?? 0}
-							</p>
-						</div>
-					</fieldset>
+							{statusColumns.map((column) => (
+								<div
+									className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3"
+									key={column.status}
+								>
+									<p className="text-sm text-slate-300">{column.label}</p>
+									<p className="mt-1 text-2xl font-semibold" aria-live="polite">
+										{summary?.countsByStatus[column.status] ?? 0}
+									</p>
+								</div>
+							))}
+							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
+								<p className="text-sm text-slate-300">Completion rate</p>
+								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
+									{summary?.completionRate ?? 0}%
+								</p>
+							</div>
+							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
+								<p className="text-sm text-slate-300">Overdue tasks</p>
+								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
+									{summary?.overdueTasks ?? 0}
+								</p>
+							</div>
+						</fieldset>
+						<section
+							aria-labelledby="task-activity-heading"
+							className="space-y-2"
+						>
+							<h3 className="text-sm font-medium" id="task-activity-heading">
+								Task creation activity
+							</h3>
+							<div
+								aria-hidden="true"
+								className="grid h-36 grid-cols-12 items-end gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 sm:gap-2"
+							>
+								{activity.map((point) => {
+									const height =
+										maxActivity === 0
+											? "2%"
+											: `${Math.max((point.createdTasks / maxActivity) * 82, 2)}%`;
+									const monthDate = new Date(`${point.month}-01T00:00:00Z`);
+									const monthLabel = monthFormatter.format(monthDate);
+									return (
+										<div
+											className="flex h-full min-w-0 flex-col justify-end"
+											key={point.month}
+										>
+											<div
+												className="w-full rounded-t bg-indigo-400"
+												style={{ height }}
+											/>
+											<time
+												className="mt-1 truncate text-center text-[9px] text-slate-300"
+												dateTime={`${point.month}-01`}
+											>
+												{monthLabel.slice(0, 3)}
+											</time>
+										</div>
+									);
+								})}
+							</div>
+							<table className="sr-only">
+								<caption>
+									Monthly task creation counts for the past 12 months
+								</caption>
+								<thead>
+									<tr>
+										<th scope="col">Month</th>
+										<th scope="col">Tasks created</th>
+									</tr>
+								</thead>
+								<tbody>
+									{activity.map((point) => (
+										<tr key={point.month}>
+											<th scope="row">
+												{monthFormatter.format(
+													new Date(`${point.month}-01T00:00:00Z`),
+												)}
+											</th>
+											<td>{point.createdTasks}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+					</>
 				)}
 				{status !== "error" ? (
 					<button
