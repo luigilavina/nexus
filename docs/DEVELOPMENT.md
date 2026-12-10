@@ -169,3 +169,5 @@ Inspect file contents for secrets and private information before staging. `.giti
 ## Custom table row sorting
 
 Members can sort the selected table's rows by one typed column at a time. Text sorting ignores case, numbers and dates use their natural order, and booleans sort false before true. Missing values remain last in both directions, equal values keep their existing order, and clearing the sort restores the table's original row order. Sorting is temporary and does not change stored row data.
+
+Members can also filter rows by a case-insensitive substring across text columns. Leading and trailing search whitespace is ignored. Filtering is client-side and temporary; clearing the query restores all rows while preserving the active sort.
