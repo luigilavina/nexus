@@ -788,6 +788,48 @@ test("registration, authentication, and private workspace authorization are enfo
     taskActivity.reduce((total, item) => total + item.createdTasks, 0),
     3,
   );
+  for (const months of [3, 6, 12]) {
+    const rangedActivityResponse = await request(
+      `/workspaces/${workspace.id}/analytics/tasks/activity?months=${months}`,
+      { method: "GET", cookie: ownerCookie },
+    );
+    assert.equal(rangedActivityResponse.status, 200);
+    const rangedActivity = await rangedActivityResponse.json();
+    assert.equal(rangedActivity.length, months);
+    assert.equal(rangedActivity.at(-1).month, taskActivity.at(-1).month);
+    assert.ok(
+      rangedActivity.every(
+        (point, index) =>
+          index === 0 || rangedActivity[index - 1].month < point.month,
+      ),
+    );
+  }
+  const filteredRangedActivityResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity?projectId=${project.id}&months=3`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(filteredRangedActivityResponse.status, 200);
+  const filteredRangedActivity = await filteredRangedActivityResponse.json();
+  assert.equal(filteredRangedActivity.length, 3);
+  assert.equal(
+    filteredRangedActivity.reduce(
+      (total, item) => total + item.createdTasks,
+      0,
+    ),
+    1,
+  );
+  for (const months of ["", "0", "4", "13", "abc"]) {
+    const invalidActivityRange = await request(
+      `/workspaces/${workspace.id}/analytics/tasks/activity?months=${months}`,
+      { method: "GET", cookie: ownerCookie },
+    );
+    assert.equal(invalidActivityRange.status, 400);
+  }
+  const repeatedActivityRange = await request(
+    `/workspaces/${workspace.id}/analytics/tasks/activity?months=3&months=6`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(repeatedActivityRange.status, 400);
   const projectTaskActivityResponse = await request(
     `/workspaces/${workspace.id}/analytics/tasks/activity?projectId=${project.id}`,
     { method: "GET", cookie: ownerCookie },

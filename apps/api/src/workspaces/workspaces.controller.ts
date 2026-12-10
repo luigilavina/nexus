@@ -51,9 +51,15 @@ export class WorkspacesController {
   taskActivity(
     @Param("id") id: string,
     @Query("projectId") projectId: string | undefined,
+    @Query("months") months: string | undefined,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.workspaceService.taskActivity(id, request.user.id, projectId);
+    return this.workspaceService.taskActivity(
+      id,
+      request.user.id,
+      projectId,
+      months,
+    );
   }
 
   @Get(":id")
