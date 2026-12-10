@@ -121,6 +121,61 @@ export class WorkspaceService {
     });
   }
 
+  async taskActivity(workspaceId: string, userId: string) {
+    if (!this.isUuid(workspaceId)) {
+      throw new NotFoundException("Workspace not found.");
+    }
+
+    const now = new Date();
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+    );
+    const end = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+    );
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      const workspace = await transaction.workspace.findFirst({
+        where: {
+          id: workspaceId,
+          memberships: { some: { userId } },
+        },
+        select: { id: true },
+      });
+
+      if (!workspace) {
+        throw new NotFoundException("Workspace not found.");
+      }
+
+      const groups = await transaction.$queryRaw<
+        { month: string; createdTasks: bigint }[]
+      >`
+        SELECT
+          TO_CHAR(DATE_TRUNC('month', task.created_at AT TIME ZONE 'UTC'), 'YYYY-MM') AS month,
+          COUNT(*)::bigint AS "createdTasks"
+        FROM tasks AS task
+        INNER JOIN projects AS project ON project.id = task.project_id
+        WHERE project.workspace_id = ${workspace.id}::uuid
+          AND task.created_at >= ${start}
+          AND task.created_at < ${end}
+        GROUP BY 1
+        ORDER BY 1
+      `;
+      const countsByMonth = new Map(
+        groups.map(({ month, createdTasks }) => [month, Number(createdTasks)]),
+      );
+
+      return Array.from({ length: 12 }, (_, index) => {
+        const month = new Date(
+          Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index, 1),
+        )
+          .toISOString()
+          .slice(0, 7);
+        return { month, createdTasks: countsByMonth.get(month) ?? 0 };
+      });
+    });
+  }
+
   private parseInput(input: unknown): WorkspaceInput {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
       throw new BadRequestException("Invalid workspace data.");

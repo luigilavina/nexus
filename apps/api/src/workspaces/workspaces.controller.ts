@@ -41,6 +41,12 @@ export class WorkspacesController {
     return this.workspaceService.taskAnalytics(id, request.user.id);
   }
 
+  @Get(":id/analytics/tasks/activity")
+  @UseGuards(SessionGuard)
+  taskActivity(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
+    return this.workspaceService.taskActivity(id, request.user.id);
+  }
+
   @Get(":id")
   @UseGuards(SessionGuard)
   getById(@Param("id") id: string, @Req() request: AuthenticatedRequest) {
