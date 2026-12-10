@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocale } from "./locale";
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "DONE";
 type DashboardStatus = "idle" | "loading" | "ready" | "error";
@@ -9,6 +10,7 @@ type Props = {
 	workspaceId: string;
 	projects: { id: string; name: string }[];
 	onSessionExpired: () => void;
+	defaultOpen?: boolean;
 };
 
 type Counts = Record<TaskStatus, number>;
@@ -30,12 +32,6 @@ const statusColumns: { status: TaskStatus; label: string }[] = [
 	{ status: "IN_PROGRESS", label: "In progress" },
 	{ status: "DONE", label: "Done" },
 ];
-const monthFormatter = new Intl.DateTimeFormat("en-US", {
-	month: "long",
-	year: "numeric",
-	timeZone: "UTC",
-});
-
 function isAnalyticsSummary(value: unknown): value is Summary {
 	if (typeof value !== "object" || value === null) return false;
 	const summary = value as Record<string, unknown>;
@@ -102,8 +98,10 @@ export default function WorkspaceTaskDashboard({
 	workspaceId,
 	projects,
 	onSessionExpired,
+	defaultOpen = false,
 }: Props) {
-	const [isOpen, setIsOpen] = useState(false);
+	const { locale, t } = useLocale();
+	const [isOpen, setIsOpen] = useState(defaultOpen);
 	const [status, setStatus] = useState<DashboardStatus>("idle");
 	const [summary, setSummary] = useState<Summary | null>(null);
 	const [activity, setActivity] = useState<ActivityPoint[]>([]);
@@ -179,15 +177,23 @@ export default function WorkspaceTaskDashboard({
 		0,
 		...activity.map((point) => point.createdTasks),
 	);
+	const monthFormatter = new Intl.DateTimeFormat(locale, {
+		month: "short",
+		year: "2-digit",
+		timeZone: "UTC",
+	});
+	const numberFormatter = new Intl.NumberFormat(locale, {
+		maximumFractionDigits: 1,
+	});
 
 	return (
 		<details
-			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+			className="rounded-lg border border-slate-200 bg-white p-4"
 			open={isOpen}
 			onToggle={(event) => setIsOpen(event.currentTarget.open)}
 		>
-			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-				Workspace progress
+			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
+				{t("Workspace progress")}
 			</summary>
 			<div className="mt-4 space-y-3">
 				<div>
@@ -195,16 +201,16 @@ export default function WorkspaceTaskDashboard({
 						className="mb-2 block text-sm font-medium"
 						htmlFor="workspace-analytics-project"
 					>
-						Project filter
+						{t("Project filter")}
 					</label>
 					<select
-						className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60 sm:max-w-sm"
+						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60 sm:max-w-sm"
 						disabled={status === "loading"}
 						id="workspace-analytics-project"
 						onChange={(event) => setSelectedProjectId(event.target.value)}
 						value={selectedProjectId}
 					>
-						<option value="">All projects</option>
+						<option value="">{t("All projects")}</option>
 						{projects.map((project) => (
 							<option key={project.id} value={project.id}>
 								{project.name}
@@ -217,10 +223,10 @@ export default function WorkspaceTaskDashboard({
 						className="mb-2 block text-sm font-medium"
 						htmlFor="workspace-analytics-months"
 					>
-						Activity range
+						{t("Activity range")}
 					</label>
 					<select
-						className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60 sm:max-w-sm"
+						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60 sm:max-w-sm"
 						disabled={status === "loading"}
 						id="workspace-analytics-months"
 						onChange={(event) => {
@@ -231,60 +237,65 @@ export default function WorkspaceTaskDashboard({
 						}}
 						value={activityMonths}
 					>
-						<option value={3}>3 months</option>
-						<option value={6}>6 months</option>
-						<option value={12}>12 months</option>
+						<option value={3}>{t("3 months")}</option>
+						<option value={6}>{t("6 months")}</option>
+						<option value={12}>{t("12 months")}</option>
 					</select>
 				</div>
 				{status === "loading" ? (
-					<p className="text-sm text-slate-300" role="status">
-						Loading workspace analytics…
+					<p className="text-sm text-slate-600" role="status">
+						{t("Loading workspace analytics…")}
 					</p>
 				) : status === "error" ? (
 					<div className="space-y-3" role="alert">
-						<p className="text-sm text-rose-200">
-							Nexus could not load workspace analytics. Check your connection
-							and try again.
+						<p className="text-sm text-rose-700">
+							{t(
+								"Nexus could not load workspace analytics. Check your connection and try again.",
+							)}
 						</p>
 						<button
-							className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+							className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 							onClick={() => void loadSummary()}
 							type="button"
 						>
-							Try again
+							{t("Try again")}
 						</button>
 					</div>
 				) : (
 					<>
 						<fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-3">
-							<legend className="sr-only">Workspace task analytics</legend>
-							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-								<p className="text-sm text-slate-300">Total tasks</p>
+							<legend className="sr-only">
+								{t("Workspace task analytics")}
+							</legend>
+							<div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+								<p className="text-sm text-slate-600">{t("Total tasks")}</p>
 								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-									{summary?.totalTasks ?? 0}
+									{numberFormatter.format(summary?.totalTasks ?? 0)}
 								</p>
 							</div>
 							{statusColumns.map((column) => (
 								<div
-									className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3"
+									className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
 									key={column.status}
 								>
-									<p className="text-sm text-slate-300">{column.label}</p>
+									<p className="text-sm text-slate-600">{t(column.label)}</p>
 									<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-										{summary?.countsByStatus[column.status] ?? 0}
+										{numberFormatter.format(
+											summary?.countsByStatus[column.status] ?? 0,
+										)}
 									</p>
 								</div>
 							))}
-							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-								<p className="text-sm text-slate-300">Completion rate</p>
+							<div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+								<p className="text-sm text-slate-600">{t("Completion rate")}</p>
 								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-									{summary?.completionRate ?? 0}%
+									{numberFormatter.format(summary?.completionRate ?? 0)}%
 								</p>
 							</div>
-							<div className="rounded-lg border border-slate-700 bg-slate-950 px-4 py-3">
-								<p className="text-sm text-slate-300">Overdue tasks</p>
+							<div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+								<p className="text-sm text-slate-600">{t("Overdue tasks")}</p>
 								<p className="mt-1 text-2xl font-semibold" aria-live="polite">
-									{summary?.overdueTasks ?? 0}
+									{numberFormatter.format(summary?.overdueTasks ?? 0)}
 								</p>
 							</div>
 						</fieldset>
@@ -293,11 +304,11 @@ export default function WorkspaceTaskDashboard({
 							className="space-y-2"
 						>
 							<h3 className="text-sm font-medium" id="task-activity-heading">
-								Task creation activity
+								{t("Task creation activity")}
 							</h3>
 							<div
 								aria-hidden="true"
-								className="grid h-36 grid-cols-12 items-end gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 sm:gap-2"
+								className="grid h-36 grid-cols-12 items-end gap-1 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:gap-2"
 							>
 								{activity.map((point) => {
 									const height =
@@ -316,7 +327,7 @@ export default function WorkspaceTaskDashboard({
 												style={{ height }}
 											/>
 											<time
-												className="mt-1 truncate text-center text-[9px] text-slate-300"
+												className="mt-1 truncate text-center text-[9px] text-slate-600"
 												dateTime={`${point.month}-01`}
 											>
 												{monthLabel.slice(0, 3)}
@@ -327,12 +338,12 @@ export default function WorkspaceTaskDashboard({
 							</div>
 							<table className="sr-only">
 								<caption>
-									Monthly task creation counts for the selected range
+									{t("Monthly task creation counts for the selected range")}
 								</caption>
 								<thead>
 									<tr>
-										<th scope="col">Month</th>
-										<th scope="col">Tasks created</th>
+										<th scope="col">{t("Month")}</th>
+										<th scope="col">{t("Tasks created")}</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -353,12 +364,12 @@ export default function WorkspaceTaskDashboard({
 				)}
 				{status !== "error" ? (
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-60"
 						disabled={status === "loading"}
 						onClick={() => void loadSummary()}
 						type="button"
 					>
-						Refresh progress
+						{t("Refresh progress")}
 					</button>
 				) : null}
 			</div>
