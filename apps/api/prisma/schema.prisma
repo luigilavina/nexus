@@ -127,6 +127,7 @@ model CustomTable {
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   columns     TableColumn[]
+  rows        TableRow[]
 
   @@index([workspaceId, createdAt])
   @@map("custom_tables")
@@ -142,4 +143,16 @@ model TableColumn {
 
   @@index([tableId, createdAt])
   @@map("table_columns")
+}
+
+model TableRow {
+  id        String      @id @default(uuid()) @db.Uuid
+  tableId   String      @map("table_id") @db.Uuid
+  values    Json        @db.JsonB
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  table     CustomTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, createdAt])
+  @@map("table_rows")
 }
