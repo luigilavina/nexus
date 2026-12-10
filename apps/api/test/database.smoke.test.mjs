@@ -556,6 +556,92 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(mismatchedWorkspaceRows.status, 404);
 
+  const bulkRowsPath = `${tableRowsPath}/bulk`;
+  const unauthenticatedBulkRows = await request(bulkRowsPath, {
+    body: { rows: [{ values: {} }] },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedBulkRows.status, 401);
+  const emptyBulkRows = await request(bulkRowsPath, {
+    body: { rows: [] },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(emptyBulkRows.status, 400);
+  const oversizedBulkRows = await request(bulkRowsPath, {
+    body: { rows: Array.from({ length: 101 }, () => ({ values: {} })) },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedBulkRows.status, 400);
+  const mismatchedWorkspaceBulkRows = await request(
+    `/workspaces/00000000-0000-4000-8000-000000000003/tables/${createdTable.id}/rows/bulk`,
+    {
+      body: { rows: [{ values: {} }] },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(mismatchedWorkspaceBulkRows.status, 404);
+
+  const rowsBeforeInvalidBatch = await prisma.tableRow.count({
+    where: { tableId: createdTable.id },
+  });
+  const invalidBulkRows = await request(bulkRowsPath, {
+    body: {
+      rows: [
+        { values: { [textColumn.id]: "Must roll back" } },
+        { values: { [numberColumn.id]: "not a number" } },
+      ],
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidBulkRows.status, 400);
+  assert.equal(
+    await prisma.tableRow.count({ where: { tableId: createdTable.id } }),
+    rowsBeforeInvalidBatch,
+  );
+
+  const validBulkRows = await request(bulkRowsPath, {
+    body: {
+      rows: [
+        { values: { [textColumn.id]: "Batch first", [numberColumn.id]: 1 } },
+        {
+          values: {
+            [textColumn.id]: "Batch second",
+            [booleanColumn.id]: false,
+          },
+        },
+      ],
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(validBulkRows.status, 201);
+  const createdBulkRows = await validBulkRows.json();
+  assert.equal(createdBulkRows.length, 2);
+  assert.ok(createdBulkRows.every((row) => row.tableId === createdTable.id));
+  assert.deepEqual(
+    createdBulkRows.map((row) => row.values),
+    [
+      { [textColumn.id]: "Batch first", [numberColumn.id]: 1 },
+      { [textColumn.id]: "Batch second", [booleanColumn.id]: false },
+    ],
+  );
+  assert.equal(
+    await prisma.tableRow.count({ where: { tableId: createdTable.id } }),
+    rowsBeforeInvalidBatch + 2,
+  );
+  for (const row of createdBulkRows) {
+    const cleanup = await request(`${tableRowsPath}/${row.id}`, {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    });
+    assert.equal(cleanup.status, 204);
+  }
+
   const invalidRowUpdateType = await request(
     `${tableRowsPath}/${firstRow.id}`,
     {
@@ -764,6 +850,12 @@ test("registration, authentication, and private workspace authorization are enfo
     origin: "http://localhost:3000",
   });
   assert.equal(nonMemberRowCreate.status, 404);
+  const nonMemberBulkRowCreate = await request(`${tableRowsPath}/bulk`, {
+    body: { rows: [{ values: {} }] },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberBulkRowCreate.status, 404);
   const nonMemberRowUpdate = await request(`${tableRowsPath}/${firstRow.id}`, {
     method: "PATCH",
     body: { values: {} },
