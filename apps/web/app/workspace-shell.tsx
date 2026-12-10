@@ -136,7 +136,7 @@ export default function WorkspaceShell({
 			{mobileNavigationOpen ? (
 				<button
 					aria-label={t("Close navigation")}
-					className="absolute inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
+					className="fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
 					onClick={() => setMobileNavigationOpen(false)}
 					type="button"
 				/>
@@ -199,7 +199,7 @@ export default function WorkspaceShell({
 				<aside
 					id="workspace-sidebar"
 					aria-label={t("Main navigation")}
-					className={`absolute inset-y-0 left-0 z-50 flex w-[286px] shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
 				>
 					<div className="flex items-center justify-between px-2">
 						<div className="flex items-center gap-3">
@@ -216,7 +216,7 @@ export default function WorkspaceShell({
 							aria-expanded="true"
 							aria-label={t("Hide sidebar")}
 							title={t("Hide sidebar")}
-							className="hidden h-9 w-9 place-items-center rounded-lg border border-white/10 text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 lg:grid"
+							className="hidden h-9 w-9 place-items-center rounded-lg border border-white/20 bg-white/5 text-slate-100 transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 lg:grid"
 							onClick={() => setDesktopNavigationVisible(false)}
 							type="button"
 						>
