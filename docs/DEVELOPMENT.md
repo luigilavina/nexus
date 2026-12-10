@@ -43,7 +43,7 @@ Create a project in a workspace with `POST /workspaces/{workspaceId}/projects` a
 
 Create a task with `POST /workspaces/{workspaceId}/projects/{projectId}/tasks` using a JSON body such as `{"title":"Review the roadmap"}`. List tasks with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks`. Both endpoints require a valid session and membership in the workspace containing the project. A project that does not belong to the specified workspace or is inaccessible returns HTTP 404. Task titles are trimmed and must contain 1 to 200 characters. Creation also requires an `Origin` matching `WEB_ORIGIN`.
 
-Read one task with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}` and update it with `PATCH` on the same path. These endpoints require a valid session and workspace membership; a task that does not belong to the specified project and workspace, or is inaccessible, returns HTTP 404. Updates accept one or more of `title`, `status`, and `priority`, reject empty or unsupported fields, trim titles to 1–200 characters, and validate status (`TODO`, `IN_PROGRESS`, `DONE`) and priority (`LOW`, `MEDIUM`, `HIGH`). New tasks default to `TODO` and `MEDIUM`. Updates require an `Origin` matching `WEB_ORIGIN`. Due dates remain separate work.
+Read one task with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}`, update it with `PATCH`, and permanently delete it with `DELETE` on the same path. These endpoints require a valid session and workspace membership; a task that does not belong to the specified project and workspace, or is inaccessible, returns HTTP 404. Updates accept one or more of `title`, `status`, and `priority`, reject empty or unsupported fields, trim titles to 1–200 characters, and validate status (`TODO`, `IN_PROGRESS`, `DONE`) and priority (`LOW`, `MEDIUM`, `HIGH`). New tasks default to `TODO` and `MEDIUM`. Updates and deletion require an `Origin` matching `WEB_ORIGIN`. Deletion returns HTTP 204; subsequent detail reads return HTTP 404 and the task is absent from the project list. Due dates remain separate work.
 
 Run the API checks from the repository root.
 
@@ -87,7 +87,7 @@ npm run prisma:migrate --workspace @nexus/api
 npm run test:database --workspace @nexus/api
 ```
 
-Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, password hashing, login and logout, session revocation, private workspace creation, and membership-based access through NestJS and Prisma. It also checks project and task creation, listing, task detail reads and updates, status and priority validation, project/workspace isolation, invalid input, duplicate email, rate limiting, unauthenticated access, and non-member denial. Run it against a local PostgreSQL database with the migrations applied.
+Client generation also runs before API development, type checking, and builds. The database smoke test verifies registration, password hashing, login and logout, session revocation, private workspace creation, and membership-based access through NestJS and Prisma. It also checks project and task creation, listing, task detail reads, updates and deletion, status and priority validation, project/workspace isolation, invalid input, duplicate email, rate limiting, unauthenticated access, and non-member denial. Run it against a local PostgreSQL database with the migrations applied.
 
 ## GitHub CLI setup
 
