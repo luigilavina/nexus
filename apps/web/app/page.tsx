@@ -7,8 +7,13 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "./locale";
 import ProjectTasks from "./project-tasks";
 import WorkspaceCustomTables from "./workspace-custom-tables";
+import WorkspaceShell, {
+	LanguageControl,
+	type WorkspaceView,
+} from "./workspace-shell";
 import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 
@@ -157,7 +162,9 @@ function getRequestError(status: number, mode: Mode): string {
 }
 
 export default function Home() {
+	const { t } = useLocale();
 	const [auth, setAuth] = useState<AuthState>({ status: "checking" });
+	const [activeView, setActiveView] = useState<WorkspaceView>("home");
 	const [mode, setMode] = useState<Mode>("sign-in");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -192,9 +199,9 @@ export default function Home() {
 		setAuth({ status: "signed-out" });
 		setFeedback({
 			kind: "error",
-			message: "Your session expired. Sign in again to continue.",
+			message: t("Your session expired. Sign in again to continue."),
 		});
-	}, []);
+	}, [t]);
 
 	const loadWorkspaces = useCallback(async () => {
 		const requestId = ++workspaceRequestId.current;
@@ -210,7 +217,7 @@ export default function Home() {
 				setAuth({ status: "signed-out" });
 				setFeedback({
 					kind: "error",
-					message: "Your session expired. Sign in again to continue.",
+					message: t("Your session expired. Sign in again to continue."),
 				});
 				return;
 			}
@@ -238,7 +245,7 @@ export default function Home() {
 				setWorkspaceState({ status: "error", items: [] });
 			}
 		}
-	}, []);
+	}, [t]);
 
 	useEffect(() => {
 		if (auth.status !== "signed-in") {
@@ -746,195 +753,343 @@ export default function Home() {
 		setFeedback(null);
 	}
 
-	return (
-		<main className="flex min-h-screen items-center justify-center bg-slate-950 px-5 py-12 text-slate-50 sm:px-8">
-			<section className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl shadow-black/20 sm:p-9">
-				<div className="mb-8">
-					<p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-300">
-						Nexus
-					</p>
-					<h1 className="mt-3 text-3xl font-semibold tracking-tight">
-						A clearer space for your work.
-					</h1>
-					<p className="mt-3 text-sm leading-6 text-slate-300">
-						Organize projects and keep track of what needs your attention.
-					</p>
-				</div>
-
-				{auth.status === "checking" ? (
+	return auth.status === "signed-in" ? (
+		<WorkspaceShell
+			activeView={activeView}
+			isSigningOut={submitting}
+			onSignOut={() => void signOut()}
+			onViewChange={setActiveView}
+			userEmail={auth.user.email}
+		>
+			<div className="mx-auto max-w-6xl space-y-7">
+				{feedback ? (
 					<p
-						className="rounded-lg bg-slate-800 px-4 py-3 text-sm text-slate-200"
+						className={`rounded-2xl border px-4 py-3 text-sm ${feedback.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
+						role={feedback.kind === "error" ? "alert" : "status"}
+					>
+						{t(feedback.message)}
+					</p>
+				) : null}
+
+				{workspaceState.status === "loading" ? (
+					<div
+						className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm"
 						role="status"
 					>
-						Checking your session…
-					</p>
-				) : auth.status === "signed-in" ? (
-					<div className="space-y-5">
-						<div className="rounded-lg border border-emerald-900 bg-emerald-950/50 p-4">
-							<h2 className="font-medium">You are signed in</h2>
-							<p className="mt-1 break-all text-sm text-slate-300">
-								{auth.user.email}
+						<p className="text-sm text-slate-500">
+							{t("Loading your workspaces…")}
+						</p>
+					</div>
+				) : workspaceState.status === "error" ? (
+					<div
+						className="rounded-3xl border border-rose-200 bg-white p-8 shadow-sm"
+						role="alert"
+					>
+						<p className="text-sm text-rose-700">
+							{t(
+								"Nexus could not load your workspaces. Check your connection and try again.",
+							)}
+						</p>
+						<button
+							className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+							onClick={() => void loadWorkspaces()}
+							type="button"
+						>
+							{t("Try again")}
+						</button>
+					</div>
+				) : workspaceState.status === "needs-creation" ? (
+					<section className="mx-auto mt-12 max-w-xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+						<div className="mb-7 grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-700">
+							<span aria-hidden="true" className="text-xl">
+								✦
+							</span>
+						</div>
+						<p className="text-sm font-semibold text-indigo-700">Nexus</p>
+						<h2 className="mt-2 text-2xl font-semibold tracking-tight">
+							{t("Create your private workspace")}
+						</h2>
+						<p className="mt-2 text-sm leading-6 text-slate-500">
+							{t("Your workspace is private to your account.")}
+						</p>
+						<form className="mt-6 space-y-4" onSubmit={createWorkspace}>
+							<label
+								className="block text-sm font-medium"
+								htmlFor="workspace-name"
+							>
+								{t("Workspace name")}
+							</label>
+							<input
+								className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+								id="workspace-name"
+								maxLength={100}
+								minLength={1}
+								onChange={(event) => setWorkspaceName(event.target.value)}
+								placeholder={t("Workspace name")}
+								required
+								value={workspaceName}
+							/>
+							{feedback?.kind === "error" ? (
+								<p className="text-sm text-rose-700" role="alert">
+									{t(feedback.message)}
+								</p>
+							) : null}
+							<button
+								className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+								disabled={workspaceSubmitting}
+								type="submit"
+							>
+								{workspaceSubmitting
+									? t("Creating workspace…")
+									: t("Create workspace")}
+							</button>
+						</form>
+					</section>
+				) : (
+					<>
+						<div className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+							<div>
+								<p className="text-sm font-medium text-slate-500">
+									{t("Select workspace")}
+								</p>
+								<select
+									className="mt-2 min-w-56 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									disabled={projectSubmitting || projectUpdateSubmitting}
+									id="workspace-select"
+									onChange={(event) => {
+										const workspaceId = event.target.value;
+										saveSelectedWorkspaceId(workspaceId);
+										setSelectedWorkspaceId(workspaceId);
+										saveSelectedProjectId("");
+										setSelectedProjectId("");
+										setProjectDetailState({ status: "idle" });
+										setProjectDetailFeedback(null);
+										setProjectName("");
+										setProjectFeedback(null);
+										setProjectState({ status: "idle", items: [] });
+									}}
+									value={selectedWorkspaceId}
+								>
+									{workspaceState.items.map((workspace) => (
+										<option key={workspace.id} value={workspace.id}>
+											{workspace.name}
+										</option>
+									))}
+								</select>
+							</div>
+							<p className="text-xs text-slate-400">
+								{t("Your workspace is private to your account.")}
 							</p>
 						</div>
-						{workspaceState.status === "loading" ? (
-							<p className="text-sm text-slate-300" role="status">
-								Loading your workspaces…
-							</p>
-						) : workspaceState.status === "error" ? (
-							<div className="space-y-3" role="alert">
-								<p className="text-sm text-rose-200">
-									Nexus could not load your workspaces. Check your connection
-									and try again.
-								</p>
-								<button
-									className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
-									onClick={() => void loadWorkspaces()}
-									type="button"
-								>
-									Try again
-								</button>
-							</div>
-						) : workspaceState.status === "needs-creation" ? (
-							<form className="space-y-3" onSubmit={createWorkspace}>
-								<div>
-									<h2 className="font-medium">Create your private workspace</h2>
-									<p className="mt-1 text-sm text-slate-300">
-										Your workspace is private to your account.
-									</p>
-								</div>
-								<label className="sr-only" htmlFor="workspace-name">
-									Workspace name
-								</label>
-								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
-									id="workspace-name"
-									maxLength={100}
-									minLength={1}
-									onChange={(event) => setWorkspaceName(event.target.value)}
-									placeholder="Workspace name"
-									required
-									value={workspaceName}
-								/>
-								{feedback?.kind === "error" ? (
-									<p className="text-sm text-rose-200" role="alert">
-										{feedback.message}
-									</p>
-								) : null}
-								<button
-									className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
-									disabled={workspaceSubmitting}
-									type="submit"
-								>
-									{workspaceSubmitting
-										? "Creating workspace…"
-										: "Create workspace"}
-								</button>
-							</form>
-						) : (
-							<div className="space-y-5">
-								<div>
-									<h2 className="font-medium" id="workspace-heading">
-										Your projects
-									</h2>
-									<label
-										className="mb-2 mt-3 block text-sm font-medium"
-										htmlFor="workspace-select"
-									>
-										Workspace
-									</label>
-									<select
-										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-										disabled={projectSubmitting || projectUpdateSubmitting}
-										id="workspace-select"
-										onChange={(event) => {
-											const workspaceId = event.target.value;
-											saveSelectedWorkspaceId(workspaceId);
-											setSelectedWorkspaceId(workspaceId);
-											saveSelectedProjectId("");
-											setSelectedProjectId("");
-											setProjectDetailState({ status: "idle" });
-											setProjectDetailFeedback(null);
-											setProjectName("");
-											setProjectFeedback(null);
-											setProjectState({ status: "idle", items: [] });
-										}}
-										value={selectedWorkspaceId}
-									>
-										{workspaceState.items.map((workspace) => (
-											<option key={workspace.id} value={workspace.id}>
-												{workspace.name}
-											</option>
-										))}
-									</select>
-								</div>
-								{selectedWorkspaceId ? (
-									<WorkspaceCustomTables
-										key={selectedWorkspaceId}
-										onSessionExpired={handleSessionExpired}
-										workspaceId={selectedWorkspaceId}
-									/>
-								) : null}
-								{selectedWorkspaceId &&
-								(projectState.status === "ready" ||
-									projectState.status === "empty") ? (
-									<WorkspaceTaskDashboard
-										key={selectedWorkspaceId}
-										workspaceId={selectedWorkspaceId}
-										projects={projectState.items}
-										onSessionExpired={handleSessionExpired}
-									/>
-								) : null}
-								{selectedWorkspaceId &&
-								(projectState.status === "ready" ||
-									projectState.status === "empty") ? (
-									<WorkspaceTaskCalendar
-										key={selectedWorkspaceId}
-										workspaceId={selectedWorkspaceId}
-										projects={projectState.items}
-										onSessionExpired={handleSessionExpired}
-									/>
-								) : null}
 
-								{!selectedWorkspaceId || projectState.status === "idle" ? (
-									<p className="text-sm text-slate-300" role="status">
-										Choose a workspace to see its projects.
-									</p>
-								) : projectState.status === "loading" ? (
-									<p className="text-sm text-slate-300" role="status">
-										Loading projects…
-									</p>
-								) : projectState.status === "error" ? (
-									<div className="space-y-3" role="alert">
-										<p className="text-sm text-rose-200">
-											Nexus could not load these projects. Check workspace
-											access or your connection, then try again.
+						{activeView === "home" ? (
+							<div className="space-y-7">
+								<section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 p-7 text-white shadow-xl shadow-indigo-200 sm:p-10">
+									<div
+										aria-hidden="true"
+										className="absolute -right-12 -top-24 h-72 w-72 rounded-full border-[36px] border-white/10"
+									/>
+									<div
+										aria-hidden="true"
+										className="absolute -bottom-36 right-40 h-72 w-72 rounded-full border-[28px] border-white/10"
+									/>
+									<div className="relative max-w-2xl">
+										<p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-100">
+											Nexus
+										</p>
+										<h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+											{t("Welcome back")}, {auth.user.email.split("@")[0]}.
+										</h2>
+										<p className="mt-3 max-w-xl text-sm leading-6 text-indigo-100 sm:text-base">
+											{t("Your work, in focus")}.{" "}
+											{t(
+												"A calm overview of what is moving, what is next, and where to continue.",
+											)}
 										</p>
 										<button
-											className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
-											onClick={() => void loadProjects()}
+											className="mt-6 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+											onClick={() => setActiveView("projects")}
 											type="button"
 										>
-											Try again
+											{t("Jump back into a project")}
 										</button>
 									</div>
+								</section>
+								{projectState.status === "loading" ||
+								projectState.status === "idle" ? (
+									<section
+										className="rounded-3xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm"
+										role="status"
+									>
+										{t("Loading projects…")}
+									</section>
+								) : projectState.status === "error" ? (
+									<section
+										className="rounded-3xl border border-rose-200 bg-white p-6 text-sm text-rose-700 shadow-sm"
+										role="alert"
+									>
+										{t(
+											"Nexus could not load these projects. Check workspace access or your connection, then try again.",
+										)}
+									</section>
 								) : projectState.status === "empty" ? (
-									<p className="text-sm text-slate-300" role="status">
-										This workspace has no projects yet.
-									</p>
+									<section className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
+										<h3 className="font-semibold text-slate-900">
+											{t("No projects yet")}
+										</h3>
+										<p className="mt-2 text-sm text-slate-500">
+											{t("Create your first project to get started.")}
+										</p>
+										<button
+											className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"
+											onClick={() => setActiveView("projects")}
+											type="button"
+										>
+											{t("Create a project")}
+										</button>
+									</section>
 								) : (
-									<section aria-label="Workspace projects">
-										<ul className="space-y-2">
-											{projectState.items.map((project) => (
-												<li
-													className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
+									<section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+										<div className="mb-5 flex items-center justify-between gap-3">
+											<div>
+												<p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
+													{t("Workspace overview")}
+												</p>
+												<h3 className="mt-1 text-lg font-semibold text-slate-900">
+													{t("Your projects")}
+												</h3>
+											</div>
+											<button
+												className="text-sm font-semibold text-indigo-700 hover:text-indigo-900"
+												onClick={() => setActiveView("projects")}
+												type="button"
+											>
+												{t("View all projects")}{" "}
+												<span aria-hidden="true">→</span>
+											</button>
+										</div>
+										<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+											{projectState.items.slice(0, 6).map((project) => (
+												<button
+													className="group flex min-h-28 flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:shadow-lg hover:shadow-indigo-100/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
 													key={project.id}
+													onClick={() => {
+														saveSelectedProjectId(project.id);
+														setSelectedProjectId(project.id);
+														setProjectDetailState({ status: "loading" });
+														setActiveView("projects");
+													}}
+													type="button"
 												>
+													<span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+														<span aria-hidden="true">▦</span>
+													</span>
+													<span className="mt-4 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
+														{project.name}
+														<span
+															aria-hidden="true"
+															className="text-indigo-600 transition group-hover:translate-x-1"
+														>
+															→
+														</span>
+													</span>
+												</button>
+											))}
+										</div>
+									</section>
+								)}
+								{projectState.status === "ready" ||
+								projectState.status === "empty" ? (
+									<WorkspaceTaskDashboard
+										key={selectedWorkspaceId}
+										defaultOpen
+										workspaceId={selectedWorkspaceId}
+										projects={projectState.items}
+										onSessionExpired={handleSessionExpired}
+									/>
+								) : null}
+							</div>
+						) : activeView === "calendar" ? (
+							<WorkspaceTaskCalendar
+								key={selectedWorkspaceId}
+								workspaceId={selectedWorkspaceId}
+								projects={
+									projectState.status === "ready" ||
+									projectState.status === "empty"
+										? projectState.items
+										: []
+								}
+								onSessionExpired={handleSessionExpired}
+							/>
+						) : activeView === "tables" ? (
+							<WorkspaceCustomTables
+								key={selectedWorkspaceId}
+								onSessionExpired={handleSessionExpired}
+								workspaceId={selectedWorkspaceId}
+							/>
+						) : (
+							<div className="space-y-6">
+								<section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+									<div className="flex flex-wrap items-center justify-between gap-4">
+										<div>
+											<p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
+												{t("Workspace modules")}
+											</p>
+											<h2 className="mt-1 text-xl font-semibold">
+												{t("Your projects")}
+											</h2>
+										</div>
+										<button
+											className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700"
+											onClick={() =>
+												document.getElementById("project-name")?.focus()
+											}
+											type="button"
+										>
+											+ {t("Create a project")}
+										</button>
+									</div>
+									{!selectedWorkspaceId || projectState.status === "idle" ? (
+										<p className="mt-5 text-sm text-slate-500" role="status">
+											{t("Choose a workspace to see its projects.")}
+										</p>
+									) : projectState.status === "loading" ? (
+										<p className="mt-5 text-sm text-slate-500" role="status">
+											{t("Loading projects…")}
+										</p>
+									) : projectState.status === "error" ? (
+										<div className="mt-5 space-y-3" role="alert">
+											<p className="text-sm text-rose-700">
+												{t(
+													"Nexus could not load these projects. Check workspace access or your connection, then try again.",
+												)}
+											</p>
+											<button
+												className="rounded-xl border border-slate-200 px-4 py-2 text-sm"
+												onClick={() => void loadProjects()}
+												type="button"
+											>
+												{t("Try again")}
+											</button>
+										</div>
+									) : projectState.status === "empty" ? (
+										<p
+											className="mt-5 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500"
+											role="status"
+										>
+											{t("This workspace has no projects yet.")}
+										</p>
+									) : (
+										<div className="mt-6 grid gap-6 xl:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.5fr)]">
+											<section
+												aria-label={t("Workspace projects")}
+												className="space-y-2"
+											>
+												{projectState.items.map((project) => (
 													<button
 														aria-pressed={selectedProjectId === project.id}
-														className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedProjectId === project.id ? "font-semibold text-emerald-200" : ""}`}
-														disabled={
-															projectSubmitting || projectUpdateSubmitting
-														}
+														className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${selectedProjectId === project.id ? "border-indigo-200 bg-indigo-50 shadow-sm" : "border-slate-200 hover:bg-slate-50"}`}
+														key={project.id}
 														onClick={() => {
 															saveSelectedProjectId(project.id);
 															setSelectedProjectId(project.id);
@@ -943,258 +1098,354 @@ export default function Home() {
 														}}
 														type="button"
 													>
-														{project.name}
+														<span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+															▦
+														</span>
+														<span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
+															{project.name}
+														</span>
+														<span aria-hidden="true" className="text-slate-400">
+															→
+														</span>
 													</button>
-												</li>
-											))}
-										</ul>
-									</section>
-								)}
-
-								{projectState.status === "ready" && selectedProjectId ? (
-									<section
-										aria-labelledby="project-detail-heading"
-										className="space-y-3 rounded-lg border border-slate-700 p-4"
-									>
-										<h3 className="font-medium" id="project-detail-heading">
-											Project details
-										</h3>
-										{projectDetailState.status === "loading" ? (
-											<p className="text-sm text-slate-300" role="status">
-												Loading project details…
-											</p>
-										) : projectDetailState.status === "error" ? (
-											<div className="space-y-3" role="alert">
-												<p className="text-sm text-rose-200">
-													{projectDetailFeedback?.message ??
-														"Nexus could not load this project. Check workspace access or your connection, then try again."}
-												</p>
-												<button
-													className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
-													onClick={() => void loadProjectDetails()}
-													type="button"
+												))}
+											</section>
+											<section
+												aria-labelledby="project-detail-heading"
+												className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+											>
+												<h3
+													className="font-semibold text-slate-900"
+													id="project-detail-heading"
 												>
-													Try again
-												</button>
-											</div>
-										) : projectDetailState.status === "ready" ? (
-											<form className="space-y-3" onSubmit={updateProject}>
-												<p className="text-sm text-slate-300">
-													{projectDetailState.project.name}
-												</p>
-												<label
-													className="block text-sm font-medium"
-													htmlFor="edit-project-name"
-												>
-													Project name
-												</label>
-												<input
-													className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-													id="edit-project-name"
-													maxLength={100}
-													minLength={1}
-													onChange={(event) =>
-														setEditProjectName(event.target.value)
-													}
-													required
-													value={editProjectName}
-												/>
-												{projectDetailFeedback ? (
-													<p
-														className={`text-sm ${projectDetailFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
-														role={
-															projectDetailFeedback.kind === "error"
-																? "alert"
-																: "status"
-														}
-													>
-														{projectDetailFeedback.message}
+													{t("Project details")}
+												</h3>
+												{!selectedProjectId ? (
+													<p className="mt-3 text-sm text-slate-500">
+														{t("Select a project to see its details.")}
 													</p>
+												) : projectDetailState.status === "loading" ? (
+													<p
+														className="mt-3 text-sm text-slate-500"
+														role="status"
+													>
+														{t("Loading project details…")}
+													</p>
+												) : projectDetailState.status === "error" ? (
+													<div className="mt-3 space-y-3" role="alert">
+														<p className="text-sm text-rose-700">
+															{t(
+																projectDetailFeedback?.message ??
+																	t(
+																		"Nexus could not load this project. Check workspace access or your connection, then try again.",
+																	),
+															)}
+														</p>
+														<button
+															className="rounded-xl border border-slate-200 px-4 py-2 text-sm"
+															onClick={() => void loadProjectDetails()}
+															type="button"
+														>
+															{t("Try again")}
+														</button>
+													</div>
+												) : projectDetailState.status === "ready" ? (
+													<>
+														<form
+															className="mt-4 flex flex-wrap items-end gap-3"
+															onSubmit={updateProject}
+														>
+															<div className="min-w-0 flex-1">
+																<label
+																	className="mb-2 block text-sm font-medium text-slate-700"
+																	htmlFor="edit-project-name"
+																>
+																	{t("Project name")}
+																</label>
+																<input
+																	className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+																	id="edit-project-name"
+																	maxLength={100}
+																	minLength={1}
+																	onChange={(event) =>
+																		setEditProjectName(event.target.value)
+																	}
+																	required
+																	value={editProjectName}
+																/>
+															</div>
+															<button
+																className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+																disabled={
+																	projectUpdateSubmitting || projectSubmitting
+																}
+																type="submit"
+															>
+																{projectUpdateSubmitting
+																	? t("Saving…")
+																	: t("Save project")}
+															</button>
+														</form>
+														{projectDetailFeedback ? (
+															<p
+																className={`mt-3 text-sm ${projectDetailFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
+																role={
+																	projectDetailFeedback.kind === "error"
+																		? "alert"
+																		: "status"
+																}
+															>
+																{t(projectDetailFeedback.message)}
+															</p>
+														) : null}
+														<div className="mt-6 border-t border-slate-100 pt-5">
+															<ProjectTasks
+																key={projectDetailState.project.id}
+																projectId={projectDetailState.project.id}
+																onSessionExpired={handleSessionExpired}
+																workspaceId={selectedWorkspaceId}
+															/>
+														</div>
+													</>
 												) : null}
-												<button
-													className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
-													disabled={
-														projectUpdateSubmitting || projectSubmitting
-													}
-													type="submit"
-												>
-													{projectUpdateSubmitting ? "Saving…" : "Save project"}
-												</button>
-											</form>
-										) : (
-											<p className="text-sm text-slate-300" role="status">
-												Select a project to see its details.
-											</p>
-										)}
-										{projectDetailState.status === "ready" ? (
-											<ProjectTasks
-												key={projectDetailState.project.id}
-												projectId={projectDetailState.project.id}
-												onSessionExpired={handleSessionExpired}
-												workspaceId={selectedWorkspaceId}
-											/>
-										) : null}
-									</section>
-								) : null}
-
-								{selectedWorkspaceId ? (
-									<form className="space-y-3" onSubmit={createProject}>
-										<div>
-											<h3 className="font-medium">Create a project</h3>
+											</section>
 										</div>
-										<label className="sr-only" htmlFor="project-name">
-											Project name
+									)}
+								</section>
+								<form
+									className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:flex sm:items-end sm:gap-4"
+									onSubmit={createProject}
+								>
+									<div className="min-w-0 flex-1">
+										<label
+											className="mb-2 block text-sm font-medium text-slate-700"
+											htmlFor="project-name"
+										>
+											{t("Project name")}
 										</label>
 										<input
-											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+											className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 											id="project-name"
 											maxLength={100}
 											minLength={1}
 											onChange={(event) => setProjectName(event.target.value)}
-											placeholder="Project name"
+											placeholder={t("Project name")}
 											required
 											value={projectName}
 										/>
-										{projectFeedback ? (
-											<p className="text-sm text-rose-200" role="alert">
-												{projectFeedback}
-											</p>
-										) : null}
-										<button
-											className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
-											disabled={
-												projectSubmitting ||
-												projectUpdateSubmitting ||
-												projectState.status === "idle" ||
-												projectState.status === "loading" ||
-												projectState.status === "error"
-											}
-											type="submit"
+									</div>
+									<button
+										className="mt-3 w-full rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 disabled:opacity-60 sm:mt-0 sm:w-auto"
+										disabled={
+											projectSubmitting ||
+											projectUpdateSubmitting ||
+											projectState.status === "idle" ||
+											projectState.status === "loading" ||
+											projectState.status === "error"
+										}
+										type="submit"
+									>
+										{projectSubmitting
+											? t("Creating project…")
+											: t("Create project")}
+									</button>
+									{projectFeedback ? (
+										<p
+											className="mt-3 text-sm text-rose-700 sm:mt-0"
+											role="alert"
 										>
-											{projectSubmitting
-												? "Creating project…"
-												: "Create project"}
-										</button>
-									</form>
-								) : null}
+											{t(projectFeedback)}
+										</p>
+									) : null}
+								</form>
 							</div>
 						)}
-						<button
-							className="w-full rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-							disabled={submitting}
-							onClick={() => void signOut()}
-							type="button"
-						>
-							{submitting ? "Signing out…" : "Sign out"}
-						</button>
-					</div>
-				) : (
-					<>
-						<fieldset className="mb-6 rounded-lg bg-slate-800 p-1">
-							<legend className="sr-only">Account access</legend>
-							<div className="grid grid-cols-2">
-								<button
-									aria-pressed={mode === "sign-in"}
-									className={`rounded-md px-3 py-2 text-sm font-medium transition ${mode === "sign-in" ? "bg-slate-600 text-white" : "text-slate-300 hover:text-white"}`}
-									onClick={() => changeMode("sign-in")}
-									type="button"
-								>
-									Sign in
-								</button>
-								<button
-									aria-pressed={mode === "register"}
-									className={`rounded-md px-3 py-2 text-sm font-medium transition ${mode === "register" ? "bg-slate-600 text-white" : "text-slate-300 hover:text-white"}`}
-									onClick={() => changeMode("register")}
-									type="button"
-								>
-									Create account
-								</button>
-							</div>
-						</fieldset>
-
-						<form className="space-y-4" onSubmit={submitCredentials}>
-							<div>
-								<label
-									className="mb-2 block text-sm font-medium"
-									htmlFor="email"
-								>
-									Email address
-								</label>
-								<input
-									autoComplete="email"
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none transition placeholder:text-slate-500 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									id="email"
-									maxLength={254}
-									onChange={(event) => setEmail(event.target.value)}
-									required
-									type="email"
-									value={email}
-								/>
-							</div>
-
-							<div>
-								<label
-									className="mb-2 block text-sm font-medium"
-									htmlFor="password"
-								>
-									Password
-								</label>
-								<input
-									autoComplete={
-										mode === "register" ? "new-password" : "current-password"
-									}
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none transition placeholder:text-slate-500 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									id="password"
-									maxLength={128}
-									minLength={12}
-									onChange={(event) => setPassword(event.target.value)}
-									required
-									type="password"
-									value={password}
-								/>
-								{mode === "register" ? (
-									<p className="mt-2 text-xs leading-5 text-slate-400">
-										Use at least 12 characters. The API also limits passwords to
-										128 UTF-8 bytes.
-									</p>
-								) : null}
-							</div>
-
-							{feedback ? (
-								<p
-									className={`rounded-lg px-4 py-3 text-sm ${feedback.kind === "error" ? "border border-rose-900 bg-rose-950/50 text-rose-200" : "border border-emerald-900 bg-emerald-950/50 text-emerald-200"}`}
-									role={feedback.kind === "error" ? "alert" : "status"}
-								>
-									{feedback.message}
-								</p>
-							) : null}
-
-							<button
-								className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-60"
-								disabled={submitting}
-								type="submit"
-							>
-								{submitting
-									? mode === "register"
-										? "Creating account…"
-										: "Signing in…"
-									: mode === "register"
-										? "Create account"
-										: "Sign in"}
-							</button>
-						</form>
 					</>
 				)}
-
-				{auth.status === "checking" && feedback ? (
-					<p
-						className="mt-4 rounded-lg bg-rose-950/50 px-4 py-3 text-sm text-rose-200"
-						role="alert"
-					>
-						{feedback.message}
+			</div>
+		</WorkspaceShell>
+	) : (
+		<main className="relative min-h-screen overflow-hidden bg-[#f5f6fb] px-4 py-5 text-slate-900 sm:px-8 sm:py-8">
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute -left-28 top-28 h-80 w-80 rounded-full bg-indigo-200/40 blur-3xl"
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute -right-32 bottom-0 h-96 w-96 rounded-full bg-violet-200/40 blur-3xl"
+			/>
+			<header className="relative mx-auto flex max-w-7xl items-center justify-between">
+				<a
+					className="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+					href="/"
+				>
+					<span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-black text-white shadow-lg shadow-indigo-200">
+						N
+					</span>
+					<span className="text-lg font-semibold tracking-tight">Nexus</span>
+				</a>
+				<div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/80 p-1.5 shadow-sm">
+					<span className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+						{t("Language")}
+					</span>
+					<LanguageControl />
+				</div>
+			</header>
+			<div className="relative mx-auto grid min-h-[calc(100vh-112px)] max-w-7xl items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)] lg:gap-16 lg:py-14">
+				<section className="max-w-2xl">
+					<p className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white/80 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm">
+						<span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+						{t("Welcome to Nexus")}
 					</p>
-				) : null}
-			</section>
+					<h1 className="mt-6 max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+						{t("A clearer space for your work.")}
+					</h1>
+					<p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
+						{t(
+							"A thoughtful space to plan work, follow progress, and focus on what matters.",
+						)}
+					</p>
+					<div className="mt-9 grid gap-3 sm:grid-cols-3">
+						{[
+							t("Projects and tasks"),
+							t("Calendar and deadlines"),
+							t("Flexible spreadsheets"),
+						].map((item, index) => (
+							<div
+								className="rounded-2xl border border-white bg-white/75 p-4 shadow-sm backdrop-blur"
+								key={item}
+							>
+								<span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-50 text-sm font-semibold text-indigo-700">
+									{["01", "02", "03"][index]}
+								</span>
+								<p className="mt-4 text-sm font-semibold text-slate-800">
+									{t(item)}
+								</p>
+							</div>
+						))}
+					</div>
+				</section>
+				<section
+					aria-labelledby="auth-heading"
+					className="mx-auto w-full max-w-md rounded-[28px] border border-white bg-white/90 p-6 shadow-2xl shadow-slate-300/40 backdrop-blur-xl sm:p-8"
+				>
+					<div className="mb-7">
+						<p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-700">
+							Nexus
+						</p>
+						<h2
+							className="mt-2 text-2xl font-semibold tracking-tight text-slate-950"
+							id="auth-heading"
+						>
+							{mode === "register" ? t("Create account") : t("Sign in")}
+						</h2>
+						<p className="mt-2 text-sm leading-6 text-slate-500">
+							{t("One clear place for your plans, projects, and progress.")}
+						</p>
+					</div>
+					{auth.status === "checking" ? (
+						<p
+							className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600"
+							role="status"
+						>
+							{t("Checking your session…")}
+						</p>
+					) : (
+						<>
+							<fieldset className="mb-6 rounded-xl bg-slate-100 p-1">
+								<legend className="sr-only">{t("Account access")}</legend>
+								<div className="grid grid-cols-2">
+									<button
+										aria-pressed={mode === "sign-in"}
+										className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === "sign-in" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+										onClick={() => changeMode("sign-in")}
+										type="button"
+									>
+										{t("Sign in")}
+									</button>
+									<button
+										aria-pressed={mode === "register"}
+										className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === "register" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+										onClick={() => changeMode("register")}
+										type="button"
+									>
+										{t("Create account")}
+									</button>
+								</div>
+							</fieldset>
+							<form className="space-y-4" onSubmit={submitCredentials}>
+								<div>
+									<label
+										className="mb-2 block text-sm font-semibold text-slate-700"
+										htmlFor="email"
+									>
+										{t("Email address")}
+									</label>
+									<input
+										autoComplete="email"
+										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										id="email"
+										maxLength={254}
+										onChange={(event) => setEmail(event.target.value)}
+										required
+										type="email"
+										value={email}
+									/>
+								</div>
+								<div>
+									<label
+										className="mb-2 block text-sm font-semibold text-slate-700"
+										htmlFor="password"
+									>
+										{t("Password")}
+									</label>
+									<input
+										autoComplete={
+											mode === "register" ? "new-password" : "current-password"
+										}
+										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										id="password"
+										maxLength={128}
+										minLength={12}
+										onChange={(event) => setPassword(event.target.value)}
+										required
+										type="password"
+										value={password}
+									/>
+									{mode === "register" ? (
+										<p className="mt-2 text-xs leading-5 text-slate-500">
+											{t(
+												"Use at least 12 characters. The API also limits passwords to 128 UTF-8 bytes.",
+											)}
+										</p>
+									) : null}
+								</div>
+								{feedback ? (
+									<p
+										className={`rounded-xl px-4 py-3 text-sm ${feedback.kind === "error" ? "border border-rose-200 bg-rose-50 text-rose-800" : "border border-emerald-200 bg-emerald-50 text-emerald-800"}`}
+										role={feedback.kind === "error" ? "alert" : "status"}
+									>
+										{t(feedback.message)}
+									</p>
+								) : null}
+								<button
+									className="w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+									disabled={submitting}
+									type="submit"
+								>
+									{submitting
+										? mode === "register"
+											? t("Creating account…")
+											: t("Signing in…")
+										: mode === "register"
+											? t("Create account")
+											: t("Sign in")}
+								</button>
+							</form>
+						</>
+					)}
+				</section>
+			</div>
 		</main>
 	);
 }

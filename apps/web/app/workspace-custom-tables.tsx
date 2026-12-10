@@ -7,11 +7,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import WorkspaceTableRows from "./workspace-table-rows";
+import { useLocale } from "./locale";
 import {
 	getFormulaReferenceColumns,
 	insertFormulaReference,
 } from "./workspace-table-formula-editor.ts";
+import WorkspaceTableRows from "./workspace-table-rows";
 
 type CustomTable = {
 	id: string;
@@ -114,6 +115,7 @@ function FormulaField({
 	disabled,
 	onChange,
 }: FormulaFieldProps) {
+	const { t } = useLocale();
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const [referenceColumnId, setReferenceColumnId] = useState("");
 	const referenceColumns = getFormulaReferenceColumns(columns);
@@ -145,16 +147,16 @@ function FormulaField({
 	return (
 		<div className="space-y-2">
 			<label className="block text-sm font-medium" htmlFor={id}>
-				Formula expression
+				{t("Formula expression")}
 			</label>
 			<select
-				aria-label="Insert numeric column reference"
-				className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+				aria-label={t("Insert numeric column reference")}
+				className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 				disabled={disabled || referenceColumns.length === 0}
 				onChange={(event) => insertReference(event.target.value)}
 				value={referenceColumnId}
 			>
-				<option value="">Insert numeric column reference</option>
+				<option value="">{t("Insert numeric column reference")}</option>
 				{referenceColumns.map((column) => (
 					<option key={column.id} value={column.id}>
 						{column.name}
@@ -162,7 +164,7 @@ function FormulaField({
 				))}
 			</select>
 			<textarea
-				className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm"
+				className="min-h-24 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm"
 				disabled={disabled}
 				id={id}
 				maxLength={256}
@@ -173,9 +175,10 @@ function FormulaField({
 				required
 				value={value}
 			/>
-			<p className="text-xs text-slate-400">
-				Use numeric references, finite numbers, parentheses, and +, -, *, or /.
-				The API validates the expression before saving.
+			<p className="text-xs text-slate-500">
+				{t(
+					"Use numeric references, finite numbers, parentheses, and +, -, *, or /. The API validates the expression before saving.",
+				)}
 			</p>
 		</div>
 	);
@@ -185,6 +188,7 @@ export default function WorkspaceCustomTables({
 	workspaceId,
 	onSessionExpired,
 }: Props) {
+	const { t } = useLocale();
 	const [tables, setTables] = useState<CustomTable[]>([]);
 	const [status, setStatus] = useState<LoadStatus>("loading");
 	const [selectedTableId, setSelectedTableId] = useState("");
@@ -586,46 +590,47 @@ export default function WorkspaceCustomTables({
 	return (
 		<section
 			aria-labelledby="workspace-tables-heading"
-			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+			className="rounded-lg border border-slate-200 bg-white p-4"
 		>
 			<h2 className="font-medium" id="workspace-tables-heading">
-				Workspace tables
+				{t("Workspace tables")}
 			</h2>
 			{status === "loading" ? (
-				<p className="mt-3 text-sm text-slate-300" role="status">
-					Loading tables…
+				<p className="mt-3 text-sm text-slate-600" role="status">
+					{t("Loading tables…")}
 				</p>
 			) : status === "error" ? (
 				<div className="mt-3 space-y-3" role="alert">
-					<p className="text-sm text-rose-200">
-						Nexus could not load these tables. Check workspace access or your
-						connection, then try again.
+					<p className="text-sm text-rose-700">
+						{t(
+							"Nexus could not load these tables. Check workspace access or your connection, then try again.",
+						)}
 					</p>
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 						onClick={() => void loadTables()}
 						type="button"
 					>
-						Try again
+						{t("Try again")}
 					</button>
 				</div>
 			) : tables.length === 0 ? (
-				<p className="mt-3 text-sm text-slate-300" role="status">
-					This workspace has no tables yet.
+				<p className="mt-3 text-sm text-slate-600" role="status">
+					{t("This workspace has no tables yet.")}
 				</p>
 			) : (
 				<ul
-					aria-label="Custom tables"
+					aria-label={t("Custom tables")}
 					className="mt-3 grid gap-2 sm:grid-cols-2"
 				>
 					{tables.map((table) => (
 						<li
-							className="rounded-lg border border-slate-700 px-4 py-3 text-sm"
+							className="rounded-lg border border-slate-200 px-4 py-3 text-sm"
 							key={table.id}
 						>
 							<button
 								aria-pressed={selectedTableId === table.id}
-								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${selectedTableId === table.id ? "font-semibold text-emerald-200" : ""}`}
+								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selectedTableId === table.id ? "font-semibold text-emerald-700" : ""}`}
 								disabled={columnSubmitting}
 								onClick={() => {
 									if (table.id !== selectedTableId) {
@@ -647,16 +652,16 @@ export default function WorkspaceCustomTables({
 
 			<form className="mt-4 space-y-3" onSubmit={createTable}>
 				<label className="sr-only" htmlFor="workspace-table-name">
-					Table name
+					{t("Table name")}
 				</label>
 				<input
-					className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+					className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 					disabled={status === "loading" || submitting}
 					id="workspace-table-name"
 					maxLength={100}
 					minLength={1}
 					onChange={(event) => setName(event.target.value)}
-					placeholder="Table name"
+					placeholder={t("Table name")}
 					required
 					value={name}
 				/>
@@ -664,87 +669,88 @@ export default function WorkspaceCustomTables({
 					<p
 						className={
 							feedback.kind === "error"
-								? "text-sm text-rose-200"
-								: "text-sm text-emerald-200"
+								? "text-sm text-rose-700"
+								: "text-sm text-emerald-700"
 						}
 						role={feedback.kind === "error" ? "alert" : "status"}
 					>
-						{feedback.message}
+						{t(feedback.message)}
 					</p>
 				) : null}
 				<button
-					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
+					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
 					disabled={status === "loading" || submitting}
 					type="submit"
 				>
-					{submitting ? "Creating table…" : "Create table"}
+					{submitting ? t("Creating table…") : t("Create table")}
 				</button>
 			</form>
 
 			{selectedTableId ? (
 				<section
 					aria-labelledby="workspace-table-columns-heading"
-					className="mt-5 border-t border-slate-700 pt-4"
+					className="mt-5 border-t border-slate-200 pt-4"
 				>
 					<h3 className="font-medium" id="workspace-table-columns-heading">
-						Columns for{" "}
+						{t("Columns for")}{" "}
 						{tables.find((table) => table.id === selectedTableId)?.name}
 					</h3>
 					{columnsStatus === "loading" ? (
-						<p className="mt-3 text-sm text-slate-300" role="status">
-							Loading columns…
+						<p className="mt-3 text-sm text-slate-600" role="status">
+							{t("Loading columns…")}
 						</p>
 					) : columnsStatus === "error" ? (
 						<div className="mt-3 space-y-3" role="alert">
-							<p className="text-sm text-rose-200">
-								Nexus could not load these columns. Check table access or your
-								connection, then try again.
+							<p className="text-sm text-rose-700">
+								{t(
+									"Nexus could not load these columns. Check table access or your connection, then try again.",
+								)}
 							</p>
 							<button
-								className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+								className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 								onClick={() => void loadColumns()}
 								type="button"
 							>
-								Try again
+								{t("Try again")}
 							</button>
 						</div>
 					) : columnsStatus === "ready" && columns.length === 0 ? (
-						<p className="mt-3 text-sm text-slate-300" role="status">
-							This table has no columns yet.
+						<p className="mt-3 text-sm text-slate-600" role="status">
+							{t("This table has no columns yet.")}
 						</p>
 					) : columnsStatus === "ready" ? (
-						<ul aria-label="Table columns" className="mt-3 space-y-2">
+						<ul aria-label={t("Table columns")} className="mt-3 space-y-2">
 							{columns.map((column) => (
 								<li
-									className="space-y-3 rounded-lg border border-slate-700 px-4 py-3 text-sm"
+									className="space-y-3 rounded-lg border border-slate-200 px-4 py-3 text-sm"
 									key={column.id}
 								>
 									<div className="flex flex-wrap items-center justify-between gap-2">
 										<div className="space-x-2">
 											<span>{column.name}</span>
-											<span className="text-slate-300">
+											<span className="text-slate-600">
 												{column.formula
-													? `${column.type} · Formula · read-only`
+													? `${t(column.type)} · ${t("Formula column")} · ${t("read-only")}`
 													: column.type}
 											</span>
 										</div>
 										{column.formula ? (
 											<div className="flex flex-wrap gap-2">
 												<button
-													className="rounded-lg border border-slate-600 px-3 py-1 disabled:opacity-60"
+													className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
 													disabled={columnSubmitting}
 													onClick={() => startFormulaEdit(column)}
 													type="button"
 												>
-													Edit formula
+													{t("Edit formula")}
 												</button>
 												<button
-													className="rounded-lg border border-slate-600 px-3 py-1 disabled:opacity-60"
+													className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
 													disabled={columnSubmitting}
 													onClick={() => void updateFormula(column.id, null)}
 													type="button"
 												>
-													Clear formula
+													{t("Clear formula")}
 												</button>
 											</div>
 										) : null}
@@ -760,21 +766,21 @@ export default function WorkspaceCustomTables({
 											/>
 											<div className="flex flex-wrap gap-2">
 												<button
-													className="rounded-lg bg-emerald-400 px-3 py-2 font-semibold text-slate-950 disabled:opacity-60"
+													className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-60"
 													disabled={columnSubmitting}
 													type="submit"
 												>
 													{columnSubmitting
-														? "Saving formula…"
-														: "Save formula"}
+														? t("Saving formula…")
+														: t("Save formula")}
 												</button>
 												<button
-													className="rounded-lg border border-slate-600 px-3 py-2 disabled:opacity-60"
+													className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-60"
 													disabled={columnSubmitting}
 													onClick={cancelFormulaEdit}
 													type="button"
 												>
-													Cancel
+													{t("Cancel")}
 												</button>
 											</div>
 										</form>
@@ -791,10 +797,10 @@ export default function WorkspaceCustomTables({
 									className="sr-only"
 									htmlFor="workspace-table-column-mode"
 								>
-									Column mode
+									{t("Column mode")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm"
 									disabled={columnsStatus === "loading" || columnSubmitting}
 									id="workspace-table-column-mode"
 									onChange={(event) => {
@@ -804,8 +810,8 @@ export default function WorkspaceCustomTables({
 									}}
 									value={columnMode}
 								>
-									<option value="input">Input column</option>
-									<option value="formula">Formula column</option>
+									<option value="input">{t("Input column")}</option>
+									<option value="formula">{t("Formula column")}</option>
 								</select>
 							</div>
 							<div>
@@ -813,16 +819,16 @@ export default function WorkspaceCustomTables({
 									className="sr-only"
 									htmlFor="workspace-table-column-name"
 								>
-									Column name
+									{t("Column name")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={columnsStatus === "loading" || columnSubmitting}
 									id="workspace-table-column-name"
 									maxLength={100}
 									minLength={1}
 									onChange={(event) => setColumnName(event.target.value)}
-									placeholder="Column name"
+									placeholder={t("Column name")}
 									required
 									value={columnName}
 								/>
@@ -832,10 +838,10 @@ export default function WorkspaceCustomTables({
 									className="sr-only"
 									htmlFor="workspace-table-column-type"
 								>
-									Column type
+									{t("Column type")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										columnsStatus === "loading" ||
 										columnSubmitting ||
@@ -849,7 +855,7 @@ export default function WorkspaceCustomTables({
 								>
 									{columnTypes.map(({ value, label }) => (
 										<option key={value} value={value}>
-											{label}
+											{t(label)}
 										</option>
 									))}
 								</select>
@@ -868,16 +874,16 @@ export default function WorkspaceCustomTables({
 							<p
 								className={
 									columnFeedback.kind === "error"
-										? "text-sm text-rose-200"
-										: "text-sm text-emerald-200"
+										? "text-sm text-rose-700"
+										: "text-sm text-emerald-700"
 								}
 								role={columnFeedback.kind === "error" ? "alert" : "status"}
 							>
-								{columnFeedback.message}
+								{t(columnFeedback.message)}
 							</p>
 						) : null}
 						<button
-							className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
+							className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
 							disabled={
 								columnsStatus === "loading" ||
 								columnsStatus === "error" ||
@@ -885,7 +891,7 @@ export default function WorkspaceCustomTables({
 							}
 							type="submit"
 						>
-							{columnSubmitting ? "Creating column…" : "Add column"}
+							{columnSubmitting ? t("Creating column…") : t("Add column")}
 						</button>
 					</form>
 					{columnsStatus === "ready" && columns.length > 0 ? (

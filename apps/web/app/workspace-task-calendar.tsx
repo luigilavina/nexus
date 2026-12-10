@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "./locale";
 
 type Task = {
 	id: string;
@@ -38,24 +39,6 @@ const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const calendarDateFormatter = new Intl.DateTimeFormat("en-US", {
-	month: "long",
-	day: "numeric",
-	year: "numeric",
-	timeZone: "UTC",
-});
-const monthFormatter = new Intl.DateTimeFormat("en-US", {
-	month: "long",
-	year: "numeric",
-	timeZone: "UTC",
-});
-const weekDateFormatter = new Intl.DateTimeFormat("en-US", {
-	weekday: "short",
-	month: "short",
-	day: "numeric",
-	timeZone: "UTC",
-});
-
 function isCalendarDate(value: unknown): value is string {
 	if (typeof value !== "string") return false;
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -106,6 +89,24 @@ export default function WorkspaceTaskCalendar({
 	projects,
 	onSessionExpired,
 }: Props) {
+	const { locale, t } = useLocale();
+	const calendarDateFormatter = new Intl.DateTimeFormat(locale, {
+		month: "long",
+		day: "numeric",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+	const monthFormatter = new Intl.DateTimeFormat(locale, {
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+	const weekDateFormatter = new Intl.DateTimeFormat(locale, {
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+		timeZone: "UTC",
+	});
 	const [isOpen, setIsOpen] = useState(false);
 	const [loadStatus, setLoadStatus] = useState<LoadStatus>("idle");
 	const [tasks, setTasks] = useState<Task[]>([]);
@@ -266,7 +267,7 @@ export default function WorkspaceTaskCalendar({
 			(tasksByDate.has(dateKey) || eventsByDate.has(dateKey)),
 	);
 	const monthTitle = monthFormatter.format(monthStart);
-	const weekTitle = `${calendarDateFormatter.format(new Date(`${weekDays[0]}T00:00:00Z`))} to ${calendarDateFormatter.format(new Date(`${weekDays[6]}T00:00:00Z`))}`;
+	const weekTitle = `${calendarDateFormatter.format(new Date(`${weekDays[0]}T00:00:00Z`))} ${t("to")} ${calendarDateFormatter.format(new Date(`${weekDays[6]}T00:00:00Z`))}`;
 	const periodTitle =
 		viewMode === "month"
 			? monthTitle
@@ -369,49 +370,49 @@ export default function WorkspaceTaskCalendar({
 	}
 	return (
 		<details
-			className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+			className="rounded-lg border border-slate-200 bg-white p-4"
 			open={isOpen}
 			onToggle={(event) => setIsOpen(event.currentTarget.open)}
 		>
-			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-				Workspace calendar
+			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
+				{t("Workspace calendar")}
 			</summary>
 			<div className="mt-4 space-y-4">
 				<fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
-					<legend className="sr-only">Calendar view</legend>
+					<legend className="sr-only">{t("Calendar view")}</legend>
 					<button
 						aria-pressed={viewMode === "day"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "day" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "day" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
 						onClick={() => setViewMode("day")}
 						type="button"
 					>
-						Day
+						{t("Day")}
 					</button>
 					<button
 						aria-pressed={viewMode === "month"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
 						onClick={() => setViewMode("month")}
 						type="button"
 					>
-						Month
+						{t("Month")}
 					</button>
 					<button
 						aria-pressed={viewMode === "week"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "week" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "week" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
 						onClick={() => setViewMode("week")}
 						type="button"
 					>
-						Week
+						{t("Week")}
 					</button>
 				</fieldset>
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<button
-						aria-label={`Previous ${viewMode}`}
-						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+						aria-label={`${t("Previous")} ${t(viewMode === "day" ? t("Day") : viewMode === "week" ? t("Week") : t("Month"))}`}
+						className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
 						onClick={() => changePeriod(-1)}
 						type="button"
 					>
-						Previous
+						{t("Previous")}
 					</button>
 					<h3
 						aria-live="polite"
@@ -420,19 +421,19 @@ export default function WorkspaceTaskCalendar({
 						{periodTitle}
 					</h3>
 					<button
-						aria-label={`Next ${viewMode}`}
-						className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+						aria-label={`${t("Next")} ${t(viewMode === "day" ? t("Day") : viewMode === "week" ? t("Week") : t("Month"))}`}
+						className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
 						onClick={() => changePeriod(1)}
 						type="button"
 					>
-						Next
+						{t("Next")}
 					</button>
 				</div>
 				<div className="flex flex-wrap items-center gap-3">
 					<button
 						aria-controls="calendar-event-form"
 						aria-expanded={showEventForm}
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-60"
 						disabled={loadStatus !== "ready" || submittingEvent}
 						onClick={() => {
 							setEventFeedback(null);
@@ -445,20 +446,20 @@ export default function WorkspaceTaskCalendar({
 						}}
 						type="button"
 					>
-						{showEventForm ? "Cancel event" : "Add event"}
+						{showEventForm ? t("Cancel event") : t("Add event")}
 					</button>
 					{eventFeedback ? (
 						<p
-							className={`text-sm ${eventFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+							className={`text-sm ${eventFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
 							role={eventFeedback.kind === "error" ? "alert" : "status"}
 						>
-							{eventFeedback.message}
+							{t(eventFeedback.message)}
 						</p>
 					) : null}
 				</div>
 				{showEventForm ? (
 					<form
-						className="space-y-3 rounded-lg border border-slate-700 p-4"
+						className="space-y-3 rounded-lg border border-slate-200 p-4"
 						id="calendar-event-form"
 						onSubmit={createEvent}
 					>
@@ -467,16 +468,16 @@ export default function WorkspaceTaskCalendar({
 								className="mb-2 block text-sm font-medium"
 								htmlFor="calendar-event-title"
 							>
-								Event title
+								{t("Event title")}
 							</label>
 							<input
-								className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+								className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
 								disabled={submittingEvent}
 								id="calendar-event-title"
 								maxLength={100}
 								minLength={1}
 								onChange={(event) => setEventTitle(event.target.value)}
-								placeholder="Event title"
+								placeholder={t("Event title")}
 								required
 								value={eventTitle}
 							/>
@@ -486,10 +487,10 @@ export default function WorkspaceTaskCalendar({
 								className="mb-2 block text-sm font-medium"
 								htmlFor="calendar-event-date"
 							>
-								Event date
+								{t("Event date")}
 							</label>
 							<input
-								className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+								className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
 								disabled={submittingEvent}
 								id="calendar-event-date"
 								onChange={(event) => setEventDate(event.target.value)}
@@ -499,52 +500,55 @@ export default function WorkspaceTaskCalendar({
 							/>
 						</div>
 						<button
-							className="rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+							className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 							disabled={submittingEvent}
 							type="submit"
 						>
-							{submittingEvent ? "Creating event…" : "Create event"}
+							{submittingEvent ? t("Creating event…") : t("Create event")}
 						</button>
 					</form>
 				) : null}
 				{loadStatus === "loading" ? (
-					<p className="text-sm text-slate-300" role="status">
-						Loading calendar tasksâ€¦
+					<p className="text-sm text-slate-600" role="status">
+						{t("Loading calendar tasks…")}
 					</p>
 				) : loadStatus === "error" ? (
 					<div className="space-y-3" role="alert">
-						<p className="text-sm text-rose-200">
-							Nexus could not load calendar tasks. Check your connection and try
-							again.
+						<p className="text-sm text-rose-700">
+							{t(
+								"Nexus could not load calendar tasks. Check your connection and try again.",
+							)}
 						</p>
 						<button
-							className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+							className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 							onClick={() => void loadTasks()}
 							type="button"
 						>
-							Try again
+							{t("Try again")}
 						</button>
 					</div>
 				) : (
 					<>
 						{loadStatus === "ready" && !hasPeriodItems ? (
-							<p className="text-sm text-slate-300" role="status">
+							<p className="text-sm text-slate-600" role="status">
 								{viewMode === "day"
-									? "No tasks or events on this day."
-									: `No tasks or events in this ${viewMode}.`}
+									? t("No tasks or events on this day.")
+									: viewMode === "week"
+										? `${t("No tasks or events in this")} ${t("Week").toLowerCase()}.`
+										: t("No tasks or events this month.")}
 							</p>
 						) : null}
 						{viewMode === "month" ? (
-							<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-300 sm:gap-2">
+							<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-600 sm:gap-2">
 								{weekdays.map((weekday) => (
 									<p className="py-1 font-medium" key={weekday}>
-										{weekday}
+										{t(weekday)}
 									</p>
 								))}
 							</div>
 						) : null}
 						<ol
-							aria-label={`${periodTitle} calendar days`}
+							aria-label={`${periodTitle} ${t("Calendar days")}`}
 							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
 						>
 							{calendarDays.map((dateKey) => {
@@ -564,7 +568,7 @@ export default function WorkspaceTaskCalendar({
 
 								return (
 									<li
-										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border border-slate-700 p-1 sm:p-2 ${isCurrentMonth ? "bg-slate-950" : "bg-slate-900/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border border-slate-200 p-1 sm:p-2 ${isCurrentMonth ? "bg-slate-50" : "bg-white/40 text-slate-500"}`}
 										key={dateKey}
 									>
 										<time className="text-xs font-medium" dateTime={dateKey}>
@@ -581,14 +585,14 @@ export default function WorkspaceTaskCalendar({
 											<ul className="mt-1 space-y-1">
 												{dayTasks.map((task) => (
 													<li
-														className="break-words rounded bg-emerald-950 px-1 py-1 text-left text-[11px] text-emerald-100 sm:px-2 sm:text-xs"
+														className="break-words rounded bg-emerald-50 px-1 py-1 text-left text-[11px] text-emerald-800 sm:px-2 sm:text-xs"
 														key={task.id}
 													>
 														<span className="block font-medium">
 															{task.title}
 														</span>
-														<span className="block text-emerald-200/70">
-															{projectNames.get(task.projectId) ?? "Project"}
+														<span className="block text-emerald-700/70">
+															{projectNames.get(task.projectId) ?? t("Project")}
 														</span>
 													</li>
 												))}
@@ -598,11 +602,11 @@ export default function WorkspaceTaskCalendar({
 											<ul className="mt-1 space-y-1">
 												{dayEvents.map((event) => (
 													<li
-														className="break-words rounded bg-indigo-950 px-1 py-1 text-left text-[11px] text-indigo-100 sm:px-2 sm:text-xs"
+														className="break-words rounded bg-indigo-50 px-1 py-1 text-left text-[11px] text-indigo-800 sm:px-2 sm:text-xs"
 														key={event.id}
 													>
-														<span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-300">
-															Event
+														<span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+															{t("Event")}
 														</span>
 														<span className="block font-medium">
 															{event.title}
@@ -619,12 +623,12 @@ export default function WorkspaceTaskCalendar({
 				)}
 				{loadStatus !== "error" ? (
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm disabled:opacity-60"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-60"
 						disabled={loadStatus === "loading" || submittingEvent}
 						onClick={() => void loadTasks()}
 						type="button"
 					>
-						Refresh calendar
+						{t("Refresh calendar")}
 					</button>
 				) : null}
 			</div>

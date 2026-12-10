@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "./locale";
 
 interface Task {
 	id: string;
@@ -99,6 +100,11 @@ export default function ProjectTasks({
 	projectId,
 	onSessionExpired,
 }: Props) {
+	const { locale, t } = useLocale();
+	const dueDateFormatter = new Intl.DateTimeFormat(locale, {
+		dateStyle: "medium",
+		timeZone: "UTC",
+	});
 	const [taskState, setTaskState] = useState<TaskState>({
 		status: "loading",
 		items: [],
@@ -506,7 +512,7 @@ export default function ProjectTasks({
 		if (taskDetailState.status !== "ready") return;
 
 		const confirmed = window.confirm(
-			`Permanently delete "${taskDetailState.task.title}"? This cannot be undone.`,
+			`${t("Permanently delete")} "${taskDetailState.task.title}"? ${t("This cannot be undone.")}`,
 		);
 		if (!confirmed) return;
 
@@ -575,41 +581,45 @@ export default function ProjectTasks({
 	return (
 		<section aria-labelledby="tasks-heading" className="space-y-4">
 			<h3 className="font-medium" id="tasks-heading">
-				Tasks
+				{t("Tasks")}
 			</h3>
 			{deleteFeedback ? (
 				<p
-					className={`text-sm ${deleteFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+					className={`text-sm ${deleteFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
 					role={deleteFeedback.kind === "error" ? "alert" : "status"}
 				>
-					{deleteFeedback.message}
+					{t(deleteFeedback.message)}
 				</p>
 			) : null}
 			{statusFeedback ? (
 				<p
-					className={`text-sm ${statusFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+					className={`text-sm ${statusFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
 					role={statusFeedback.kind === "error" ? "alert" : "status"}
 				>
-					{statusFeedback.message}
+					{t(statusFeedback.message)}
 				</p>
 			) : null}
 
 			{taskState.status === "loading" ? (
-				<p className="text-sm text-slate-300" role="status">
-					Loading tasks…
+				<p className="text-sm text-slate-600" role="status">
+					{t("Loading tasks…")}
 				</p>
 			) : taskState.status === "error" ? (
 				<div className="space-y-3" role="alert">
-					<p className="text-sm text-rose-200">
-						{feedback?.message ??
-							"Nexus could not load tasks. Check project access or your connection, then try again."}
+					<p className="text-sm text-rose-700">
+						{t(
+							feedback?.message ??
+								t(
+									"Nexus could not load tasks. Check project access or your connection, then try again.",
+								),
+						)}
 					</p>
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 						onClick={() => void loadTasks()}
 						type="button"
 					>
-						Try again
+						{t("Try again")}
 					</button>
 				</div>
 			) : (
@@ -623,36 +633,37 @@ export default function ProjectTasks({
 						return (
 							<section
 								aria-labelledby={headingId}
-								className="min-w-0 rounded-lg border border-slate-700 bg-slate-900/50 p-3"
+								className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"
 								key={status}
 							>
 								<h4
 									className="mb-3 flex items-center justify-between font-medium"
 									id={headingId}
 								>
-									<span>{taskStatusLabels[status]}</span>
+									<span>{t(taskStatusLabels[status])}</span>
 									<span
 										aria-hidden="true"
-										className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300"
+										className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
 									>
 										{tasks.length}
 									</span>
 									<span className="sr-only">
-										{tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+										{tasks.length}{" "}
+										{t(tasks.length === 1 ? t("task") : t("tasks"))}
 									</span>
 								</h4>
 								{tasks.length === 0 ? (
-									<p className="text-sm text-slate-400">No tasks</p>
+									<p className="text-sm text-slate-500">{t("No tasks")}</p>
 								) : (
 									<ul className="space-y-2">
 										{tasks.map((task) => (
 											<li
-												className="space-y-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-3"
+												className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"
 												key={task.id}
 											>
 												<button
 													aria-pressed={selectedTaskId === task.id}
-													className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-200" : ""}`}
+													className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-700" : ""}`}
 													disabled={
 														submitting ||
 														updating ||
@@ -672,21 +683,21 @@ export default function ProjectTasks({
 													<span className="block text-left text-sm font-medium">
 														{task.title}
 													</span>
-													<span className="mt-1 block text-left text-xs text-slate-400">
-														{taskPriorityLabels[task.priority]}
+													<span className="mt-1 block text-left text-xs text-slate-500">
+														{t(taskPriorityLabels[task.priority])}
 														{task.dueDate
-															? ` · Due ${task.dueDate}`
-															: " · No due date"}
+															? `${t("Due")}: ${dueDateFormatter.format(new Date(`${task.dueDate}T00:00:00Z`))}`
+															: t("No due date")}
 													</span>
 												</button>
 												<label
 													className="sr-only"
 													htmlFor={`task-status-${task.id}`}
 												>
-													Move {task.title}
+													{t("Move")} {task.title}
 												</label>
 												<select
-													className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60"
+													className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
 													disabled={
 														submitting ||
 														updating ||
@@ -704,7 +715,7 @@ export default function ProjectTasks({
 												>
 													{taskStatuses.map((option) => (
 														<option key={option} value={option}>
-															{taskStatusLabels[option]}
+															{t(taskStatusLabels[option])}
 														</option>
 													))}
 												</select>
@@ -721,27 +732,31 @@ export default function ProjectTasks({
 			{taskState.status === "ready" && selectedTaskId ? (
 				<section
 					aria-labelledby="task-detail-heading"
-					className="space-y-3 rounded-lg border border-slate-700 p-4"
+					className="space-y-3 rounded-lg border border-slate-200 p-4"
 				>
 					<h4 className="font-medium" id="task-detail-heading">
-						Task details
+						{t("Task details")}
 					</h4>
 					{taskDetailState.status === "loading" ? (
-						<p className="text-sm text-slate-300" role="status">
-							Loading task details…
+						<p className="text-sm text-slate-600" role="status">
+							{t("Loading task details…")}
 						</p>
 					) : taskDetailState.status === "error" ? (
 						<div className="space-y-3" role="alert">
-							<p className="text-sm text-rose-200">
-								{detailFeedback?.message ??
-									"Nexus could not load this task. Check project access or your connection, then try again."}
+							<p className="text-sm text-rose-700">
+								{t(
+									detailFeedback?.message ??
+										t(
+											"Nexus could not load this task. Check project access or your connection, then try again.",
+										),
+								)}
 							</p>
 							<button
-								className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+								className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 								onClick={() => void loadTaskDetails()}
 								type="button"
 							>
-								Try again
+								{t("Try again")}
 							</button>
 						</div>
 					) : taskDetailState.status === "ready" ? (
@@ -751,10 +766,10 @@ export default function ProjectTasks({
 									className="mb-2 block text-sm font-medium"
 									htmlFor="edit-task-title"
 								>
-									Task title
+									{t("Task title")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -771,10 +786,10 @@ export default function ProjectTasks({
 									className="mb-2 block text-sm font-medium"
 									htmlFor="edit-task-status"
 								>
-									Status
+									{t("Status")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -784,9 +799,9 @@ export default function ProjectTasks({
 									}
 									value={editedStatus}
 								>
-									<option value="TODO">To do</option>
-									<option value="IN_PROGRESS">In progress</option>
-									<option value="DONE">Done</option>
+									<option value="TODO">{t("To do")}</option>
+									<option value="IN_PROGRESS">{t("In progress")}</option>
+									<option value="DONE">{t("Done")}</option>
 								</select>
 							</div>
 							<div>
@@ -794,10 +809,10 @@ export default function ProjectTasks({
 									className="mb-2 block text-sm font-medium"
 									htmlFor="edit-task-priority"
 								>
-									Priority
+									{t("Priority")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -807,9 +822,9 @@ export default function ProjectTasks({
 									}
 									value={editedPriority}
 								>
-									<option value="LOW">Low</option>
-									<option value="MEDIUM">Medium</option>
-									<option value="HIGH">High</option>
+									<option value="LOW">{t("Low")}</option>
+									<option value="MEDIUM">{t("Medium")}</option>
+									<option value="HIGH">{t("High")}</option>
 								</select>
 							</div>
 							<div>
@@ -817,10 +832,10 @@ export default function ProjectTasks({
 									className="mb-2 block text-sm font-medium"
 									htmlFor="edit-task-due-date"
 								>
-									Due date (optional)
+									{t("Due date (optional)")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -832,31 +847,31 @@ export default function ProjectTasks({
 							</div>
 							{detailFeedback ? (
 								<p
-									className={`text-sm ${detailFeedback.kind === "error" ? "text-rose-200" : "text-emerald-200"}`}
+									className={`text-sm ${detailFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
 									role={detailFeedback.kind === "error" ? "alert" : "status"}
 								>
-									{detailFeedback.message}
+									{t(detailFeedback.message)}
 								</p>
 							) : null}
 							<div className="grid grid-cols-2 gap-3">
 								<button
-									className="rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
 									type="submit"
 								>
-									{updating ? "Saving…" : "Save task"}
+									{updating ? t("Saving…") : t("Save task")}
 								</button>
 								<button
-									className="rounded-lg border border-rose-700 px-4 py-3 text-sm font-semibold text-rose-200 disabled:opacity-60"
+									className="rounded-lg border border-rose-700 px-4 py-3 text-sm font-semibold text-rose-700 disabled:opacity-60"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
 									onClick={() => void deleteTask()}
 									type="button"
 								>
-									{deleting ? "Deleting…" : "Delete task"}
+									{deleting ? t("Deleting…") : t("Delete task")}
 								</button>
 							</div>
 						</form>
@@ -866,10 +881,10 @@ export default function ProjectTasks({
 
 			<form className="space-y-3" onSubmit={createTask}>
 				<label className="sr-only" htmlFor="task-title">
-					Task title
+					{t("Task title")}
 				</label>
 				<input
-					className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+					className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 					disabled={
 						taskState.status === "loading" ||
 						taskState.status === "error" ||
@@ -882,17 +897,17 @@ export default function ProjectTasks({
 					maxLength={200}
 					minLength={1}
 					onChange={(event) => setTitle(event.target.value)}
-					placeholder="Task title"
+					placeholder={t("Task title")}
 					required
 					value={title}
 				/>
 				{feedback && taskState.status !== "error" ? (
-					<p className="text-sm text-rose-200" role="alert">
-						{feedback.message}
+					<p className="text-sm text-rose-700" role="alert">
+						{t(feedback.message)}
 					</p>
 				) : null}
 				<button
-					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 					disabled={
 						submitting ||
 						taskState.status === "loading" ||
@@ -903,7 +918,7 @@ export default function ProjectTasks({
 					}
 					type="submit"
 				>
-					{submitting ? "Creating task…" : "Create task"}
+					{submitting ? t("Creating task…") : t("Create task")}
 				</button>
 			</form>
 		</section>

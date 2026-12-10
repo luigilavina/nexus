@@ -8,6 +8,20 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "./locale";
+import {
+	getTableCellDisplayValue,
+	getWritableColumns,
+	hasValidFormulaErrors,
+	isFormulaColumn,
+} from "./workspace-table-formula-display";
+import {
+	createNumericChartPoints,
+	getNumericBarLayout,
+	getNumericChartRange,
+	type NumericChartPoint,
+	type NumericChartRange,
+} from "./workspace-table-row-chart.ts";
 import { csvFilename, serializeRowsToCsv } from "./workspace-table-row-csv";
 import {
 	filterTableRows,
@@ -27,19 +41,6 @@ import {
 	type TableColumn,
 	type TableRow,
 } from "./workspace-table-row-sorting";
-import {
-	getWritableColumns,
-	getTableCellDisplayValue,
-	hasValidFormulaErrors,
-	isFormulaColumn,
-} from "./workspace-table-formula-display";
-import {
-	createNumericChartPoints,
-	getNumericBarLayout,
-	getNumericChartRange,
-	type NumericChartPoint,
-	type NumericChartRange,
-} from "./workspace-table-row-chart.ts";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -57,42 +58,47 @@ type NumericBarChartProps = {
 };
 
 function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
+	const { t } = useLocale();
 	const headingId = "workspace-table-chart-heading";
 	return (
 		<figure aria-labelledby={headingId} className="space-y-3 p-3">
 			<figcaption>
 				<h5 className="font-medium" id={headingId}>
-					{columnName} by row
+					{columnName} {t("by row")}
 				</h5>
-				<p className="text-xs text-slate-400">
-					Bars share a scale from {range?.min ?? 0} to {range?.max ?? 0}, with
-					zero as the baseline. The table below provides the same data as text.
+				<p className="text-xs text-slate-500">
+					{t("Bars share a scale from")} {range?.min ?? 0} {t("to")}{" "}
+					{range?.max ?? 0}
+					{t(
+						", with zero as the baseline. The table below provides the same data as text.",
+					)}
 				</p>
 			</figcaption>
 			{range === null ? (
-				<p className="text-sm text-slate-300" role="status">
-					No plottable numeric values in the visible rows.
+				<p className="text-sm text-slate-600" role="status">
+					{t("No plottable numeric values in the visible rows.")}
 				</p>
 			) : null}
 			<div className="overflow-x-auto">
 				<table className="min-w-full text-left text-sm">
 					<caption className="sr-only">
-						Accessible values for the {columnName} horizontal bar chart
+						{t("Accessible values for the")} {columnName}{" "}
+						{t("horizontal bar chart")}
 					</caption>
-					<thead className="bg-slate-800 text-slate-200">
+					<thead className="bg-slate-100 text-slate-700">
 						<tr>
 							<th className="px-3 py-2" scope="col">
-								Row
+								{t("Row")}
 							</th>
 							<th className="px-3 py-2" scope="col">
-								Value
+								{t("Value")}
 							</th>
 							<th className="px-3 py-2" scope="col">
-								Bar
+								{t("Bar")}
 							</th>
 						</tr>
 					</thead>
-					<tbody className="divide-y divide-slate-700">
+					<tbody className="divide-y divide-slate-200">
 						{points.map((point) => {
 							const layout =
 								range === null ? null : getNumericBarLayout(point.value, range);
@@ -105,13 +111,13 @@ function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
 										{point.error
 											? `${point.error} (not plotted)`
 											: point.value === null
-												? "Blank (not plotted)"
+												? t("Blank (not plotted)")
 												: String(point.value)}
 									</td>
 									<td className="px-3 py-2">
 										<div
 											aria-hidden="true"
-											className="relative h-5 min-w-48 rounded bg-slate-800"
+											className="relative h-5 min-w-48 rounded bg-slate-100"
 										>
 											{range && layout ? (
 												<>
@@ -127,7 +133,7 @@ function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
 													) : null}
 													{point.value !== null && point.value !== 0 ? (
 														<span
-															className={`absolute bottom-1 top-1 rounded ${point.value < 0 ? "bg-rose-400" : "bg-emerald-400"}`}
+															className={`absolute bottom-1 top-1 rounded ${point.value < 0 ? "bg-rose-400" : "bg-indigo-600 hover:bg-indigo-700"}`}
 															style={{
 																left: `${layout.left}%`,
 																width: `${layout.width}%`,
@@ -217,6 +223,7 @@ export default function WorkspaceTableRows({
 	columns,
 	onSessionExpired,
 }: Props) {
+	const { locale, t } = useLocale();
 	const [rows, setRows] = useState<TableRow[]>([]);
 	const [status, setStatus] = useState<LoadStatus>("loading");
 	const [viewMode, setViewMode] = useState<"table" | "chart">("table");
@@ -449,7 +456,15 @@ export default function WorkspaceTableRows({
 		if (!csvPreview || csvPreview.preview.errors.length > 0) return;
 		const { rows } = csvPreview.preview;
 		if (rows.length === 0) return;
-		if (!window.confirm(`Import ${rows.length} rows into this table?`)) return;
+		if (
+			!window.confirm(
+				t("Import {count} rows into this table?").replace(
+					"{count}",
+					String(rows.length),
+				),
+			)
+		)
+			return;
 
 		const importRequestId = requestId.current;
 		setCsvImporting(true);
@@ -497,7 +512,9 @@ export default function WorkspaceTableRows({
 			setRows((current) => [...current, ...payload].sort(compareRows));
 			setStatus("ready");
 			setCsvPreview(null);
-			setCsvImportFeedback(`Imported ${payload.length} rows.`);
+			setCsvImportFeedback(
+				t("Imported {count} rows.").replace("{count}", String(payload.length)),
+			);
 		} catch {
 			if (importRequestId !== requestId.current) return;
 			setCsvPreview(null);
@@ -664,7 +681,7 @@ export default function WorkspaceTableRows({
 	}
 
 	async function deleteRow(rowId: string) {
-		if (!window.confirm("Delete this row? This action cannot be undone."))
+		if (!window.confirm(t("Delete this row? This action cannot be undone.")))
 			return;
 
 		setDeletingRowId(rowId);
@@ -723,75 +740,84 @@ export default function WorkspaceTableRows({
 	}
 
 	function renderValue(column: TableColumn, row: TableRow): string {
-		return getTableCellDisplayValue(column, row);
+		const value = getTableCellDisplayValue(column, row);
+		if (column.type === "BOOLEAN") return t(value);
+		if (column.type === "DATE" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+			return new Intl.DateTimeFormat(locale, {
+				dateStyle: "medium",
+				timeZone: "UTC",
+			}).format(new Date(`${value}T00:00:00Z`));
+		}
+		return value;
 	}
 
 	return (
 		<section aria-labelledby="workspace-table-rows-heading" className="mt-5">
 			<h4 className="font-medium" id="workspace-table-rows-heading">
-				Rows
+				{t("Rows")}
 			</h4>
 			{status === "loading" ? (
-				<p className="mt-3 text-sm text-slate-300" role="status">
-					Loading rows…
+				<p className="mt-3 text-sm text-slate-600" role="status">
+					{t("Loading rows…")}
 				</p>
 			) : status === "error" ? (
 				<div className="mt-3 space-y-3" role="alert">
-					<p className="text-sm text-rose-200">
-						Nexus could not load these rows. Check table access or your
-						connection, then try again.
+					<p className="text-sm text-rose-700">
+						{t(
+							"Nexus could not load these rows. Check table access or your connection, then try again.",
+						)}
 					</p>
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-2 text-sm"
+						className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
 						onClick={() => void loadRows()}
 						type="button"
 					>
-						Try again
+						{t("Try again")}
 					</button>
 				</div>
 			) : rows.length === 0 ? (
-				<p className="mt-3 text-sm text-slate-300" role="status">
-					This table has no rows yet.
+				<p className="mt-3 text-sm text-slate-600" role="status">
+					{t("This table has no rows yet.")}
 				</p>
 			) : (
 				<div className="mt-3 space-y-3">
 					<div className="flex justify-end">
 						<button
-							className="rounded-lg border border-slate-600 px-3 py-2 text-sm disabled:opacity-60"
+							className="rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-60"
 							disabled={displayedRows.length === 0}
 							onClick={downloadCsv}
 							type="button"
 						>
-							Export visible rows as CSV
+							{t("Export visible rows as CSV")}
 						</button>
 					</div>
 					{exportFeedback ? (
-						<p className="text-sm text-slate-300" role="status">
-							{exportFeedback}
+						<p className="text-sm text-slate-600" role="status">
+							{t(exportFeedback)}
 						</p>
 					) : null}
 					{columns.some((column) => column.type === "TEXT") ? (
 						<div className="flex flex-col gap-2 sm:flex-row sm:items-end">
 							<div className="flex min-w-0 flex-1 flex-col gap-1">
 								<label className="text-sm font-medium" htmlFor="row-search">
-									Filter rows by text
+									{t("Filter rows by text")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									id="row-search"
 									onChange={(event) => setSearchQuery(event.target.value)}
-									placeholder="Search text columns"
+									placeholder={t("Search text columns")}
 									type="search"
 									value={searchQuery}
 								/>
 							</div>
 							{searchQuery.trim() ? (
 								<button
-									className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+									className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
 									onClick={() => setSearchQuery("")}
 									type="button"
 								>
-									Clear filter
+									{t("Clear filter")}
 								</button>
 							) : null}
 						</div>
@@ -807,10 +833,10 @@ export default function WorkspaceTableRows({
 										className="text-sm font-medium"
 										htmlFor="typed-filter-column"
 									>
-										Filter by column
+										{t("Filter by column")}
 									</label>
 									<select
-										className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 										id="typed-filter-column"
 										onChange={(event) => {
 											setTypedFilterColumnId(event.target.value);
@@ -819,7 +845,7 @@ export default function WorkspaceTableRows({
 										}}
 										value={typedFilterColumnId}
 									>
-										<option value="">Choose a column</option>
+										<option value="">{t("Choose a column")}</option>
 										{typedFilterColumns.map((column) => (
 											<option key={column.id} value={column.id}>
 												{column.name} ({column.type.toLowerCase()})
@@ -833,24 +859,24 @@ export default function WorkspaceTableRows({
 											className="text-sm font-medium"
 											htmlFor="typed-filter-value"
 										>
-											Match value
+											{t("Match value")}
 										</label>
 										{typedFilterColumn.type === "BOOLEAN" ? (
 											<select
-												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 												id="typed-filter-value"
 												onChange={(event) =>
 													setTypedFilterInput(event.target.value)
 												}
 												value={typedFilterInput}
 											>
-												<option value="">Choose true or false</option>
-												<option value="true">True</option>
-												<option value="false">False</option>
+												<option value="">{t("Choose true or false")}</option>
+												<option value="true">{t("True")}</option>
+												<option value="false">{t("False")}</option>
 											</select>
 										) : (
 											<input
-												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 												id="typed-filter-value"
 												onChange={(event) =>
 													setTypedFilterInput(event.target.value)
@@ -871,17 +897,17 @@ export default function WorkspaceTableRows({
 									</div>
 								) : null}
 								<button
-									className="rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
+									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
 									disabled={!typedFilterColumn}
 									type="submit"
 								>
-									Apply filter
+									{t("Apply filter")}
 								</button>
 							</form>
 							{activeTypedFilter ? (
 								<div className="flex flex-wrap items-center gap-3">
-									<p className="text-sm text-slate-300" role="status">
-										Typed filter active on{" "}
+									<p className="text-sm text-slate-600" role="status">
+										{t("Typed filter active on")}{" "}
 										{
 											columns.find(
 												(column) => column.id === activeTypedFilter.columnId,
@@ -890,17 +916,17 @@ export default function WorkspaceTableRows({
 										.
 									</p>
 									<button
-										className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+										className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
 										onClick={clearTypedFilter}
 										type="button"
 									>
-										Clear typed filter
+										{t("Clear typed filter")}
 									</button>
 								</div>
 							) : null}
 							{filterFeedback ? (
-								<p className="text-sm text-rose-200" role="alert">
-									{filterFeedback}
+								<p className="text-sm text-rose-700" role="alert">
+									{t(filterFeedback)}
 								</p>
 							) : null}
 						</div>
@@ -909,18 +935,18 @@ export default function WorkspaceTableRows({
 						<div className="grid gap-3 sm:grid-cols-3 sm:items-end">
 							<div className="space-y-1">
 								<label className="text-sm font-medium" htmlFor="table-row-view">
-									View rows as
+									{t("View rows as")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 									id="table-row-view"
 									onChange={(event) =>
 										setViewMode(event.target.value as "table" | "chart")
 									}
 									value={viewMode}
 								>
-									<option value="table">Table</option>
-									<option value="chart">Bar chart</option>
+									<option value="table">{t("Table")}</option>
+									<option value="chart">{t("Bar chart")}</option>
 								</select>
 							</div>
 							{viewMode === "chart" ? (
@@ -930,10 +956,10 @@ export default function WorkspaceTableRows({
 											className="text-sm font-medium"
 											htmlFor="table-chart-numeric-column"
 										>
-											Numeric column
+											{t("Numeric column")}
 										</label>
 										<select
-											className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+											className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 											id="table-chart-numeric-column"
 											onChange={(event) => setChartColumnId(event.target.value)}
 											value={chartColumnId}
@@ -951,17 +977,17 @@ export default function WorkspaceTableRows({
 												className="text-sm font-medium"
 												htmlFor="table-chart-label-column"
 											>
-												Row labels
+												{t("Row labels")}
 											</label>
 											<select
-												className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+												className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
 												id="table-chart-label-column"
 												onChange={(event) =>
 													setChartLabelColumnId(event.target.value)
 												}
 												value={chartLabelColumnId}
 											>
-												<option value="">Row order</option>
+												<option value="">{t("Row order")}</option>
 												{textLabelColumns.map((column) => (
 													<option key={column.id} value={column.id}>
 														{column.name}
@@ -976,17 +1002,17 @@ export default function WorkspaceTableRows({
 					) : null}
 					{hasActiveFilter && typedFilteredRows.length === 0 ? (
 						<p
-							className="rounded-lg border border-slate-700 px-3 py-4 text-sm text-slate-300"
+							className="rounded-lg border border-slate-200 px-3 py-4 text-sm text-slate-600"
 							role="status"
 						>
-							No rows match these filters.
+							{t("No rows match these filters.")}
 						</p>
 					) : (
-						<div className="overflow-x-auto rounded-lg border border-slate-700">
+						<div className="overflow-x-auto rounded-lg border border-slate-200">
 							{rowSort ? (
-								<div className="flex items-center justify-between gap-3 border-b border-slate-700 px-3 py-2">
+								<div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-2">
 									<p aria-live="polite" className="sr-only">
-										Sorted by{" "}
+										{t("Sorted by")}{" "}
 										{
 											columns.find((column) => column.id === rowSort.columnId)
 												?.name
@@ -994,11 +1020,11 @@ export default function WorkspaceTableRows({
 										{rowSort.direction}.
 									</p>
 									<button
-										className="rounded-lg border border-slate-600 px-3 py-1 text-sm"
+										className="rounded-lg border border-slate-200 px-3 py-1 text-sm"
 										onClick={() => setRowSort(null)}
 										type="button"
 									>
-										Clear sorting
+										{t("Clear sorting")}
 									</button>
 								</div>
 							) : null}
@@ -1008,9 +1034,9 @@ export default function WorkspaceTableRows({
 								id="workspace-table-rows"
 							>
 								<caption className="sr-only">
-									Rows in the selected table
+									{t("Rows in the selected table")}
 								</caption>
-								<thead className="bg-slate-800 text-slate-200">
+								<thead className="bg-slate-100 text-slate-700">
 									<tr>
 										{columns.map((column) => {
 											const isSorted = rowSort?.columnId === column.id;
@@ -1022,7 +1048,7 @@ export default function WorkspaceTableRows({
 													scope="col"
 												>
 													<button
-														aria-label={`Sort by ${column.name}${isSorted ? `, ${rowSort.direction}` : ""}`}
+														aria-label={`${t("Sort by")} ${column.name}${isSorted ? `, ${t(rowSort.direction)}` : ""}`}
 														className="inline-flex items-center gap-1 text-left"
 														onClick={() => toggleSort(column.id)}
 														type="button"
@@ -1037,7 +1063,7 @@ export default function WorkspaceTableRows({
 														</span>
 														<span aria-hidden="true">
 															{isSorted
-																? rowSort.direction === "ascending"
+																? rowSort.direction === t("ascending")
 																	? "↑"
 																	: "↓"
 																: "↕"}
@@ -1047,19 +1073,19 @@ export default function WorkspaceTableRows({
 											);
 										})}
 										<th className="px-3 py-2 font-medium" scope="col">
-											Actions
+											{t("Actions")}
 										</th>
 									</tr>
 								</thead>
-								<tbody className="divide-y divide-slate-700">
+								<tbody className="divide-y divide-slate-200">
 									{displayedRows.map((row, rowIndex) => (
 										<tr key={row.id}>
 											{columns.map((column) => (
 												<td className="px-3 py-2" key={column.id}>
 													{row.formulaErrors?.[column.id] ? (
 														<span
-															aria-label={`${row.formulaErrors[column.id]} formula error`}
-															className="text-amber-200"
+															aria-label={`${t("formula error")}: ${t(row.formulaErrors[column.id])}`}
+															className="text-amber-700"
 															role="img"
 														>
 															{renderValue(column, row)}
@@ -1072,8 +1098,8 @@ export default function WorkspaceTableRows({
 											<td className="px-3 py-2">
 												<div className="flex flex-wrap gap-2">
 													<button
-														aria-label={`Edit row ${rowIndex + 1}`}
-														className="rounded-lg border border-slate-600 px-3 py-1 text-sm disabled:opacity-60"
+														aria-label={`${t("Edit row")} ${rowIndex + 1}`}
+														className="rounded-lg border border-slate-200 px-3 py-1 text-sm disabled:opacity-60"
 														disabled={
 															submitting ||
 															deletingRowId !== null ||
@@ -1082,11 +1108,11 @@ export default function WorkspaceTableRows({
 														onClick={() => beginEdit(row)}
 														type="button"
 													>
-														Edit
+														{t("Edit")}
 													</button>
 													<button
-														aria-label={`Delete row ${rowIndex + 1}`}
-														className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-200 disabled:opacity-60"
+														aria-label={`${t("Delete row")} ${rowIndex + 1}`}
+														className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-700 disabled:opacity-60"
 														disabled={
 															submitting ||
 															deletingRowId !== null ||
@@ -1095,7 +1121,7 @@ export default function WorkspaceTableRows({
 														onClick={() => void deleteRow(row.id)}
 														type="button"
 													>
-														Delete
+														{t("Delete")}
 													</button>
 												</div>
 											</td>
@@ -1111,8 +1137,8 @@ export default function WorkspaceTableRows({
 										range={chartRange}
 									/>
 								) : (
-									<p className="p-3 text-sm text-slate-300" role="status">
-										Choose a numeric column to display a chart.
+									<p className="p-3 text-sm text-slate-600" role="status">
+										{t("Choose a numeric column to display a chart.")}
 									</p>
 								)
 							) : null}
@@ -1126,11 +1152,11 @@ export default function WorkspaceTableRows({
 				className="mt-4 space-y-3"
 			>
 				<h5 className="font-medium" id="workspace-table-csv-import-heading">
-					Import rows from CSV
+					{t("Import rows from CSV")}
 				</h5>
 				<div className="flex flex-col gap-1">
 					<label className="text-sm font-medium" htmlFor="table-row-csv-file">
-						Choose a CSV file
+						{t("Choose a CSV file")}
 					</label>
 					<input
 						accept=".csv,text/csv"
@@ -1146,38 +1172,41 @@ export default function WorkspaceTableRows({
 						onChange={(event) => void selectCsvFile(event)}
 						type="file"
 					/>
-					<p className="text-xs text-slate-400" id="table-row-csv-help">
-						CSV files up to 64 KiB with 1 to 100 data rows are supported. The
-						file is read in this browser and sent only after confirmation.
+					<p className="text-xs text-slate-500" id="table-row-csv-help">
+						{t(
+							"CSV files up to 64 KiB with 1 to 100 data rows are supported. The file is read in this browser and sent only after confirmation.",
+						)}
 					</p>
 				</div>
 				{csvPreview ? (
-					<div className="space-y-3 rounded-lg border border-slate-700 p-3">
+					<div className="space-y-3 rounded-lg border border-slate-200 p-3">
 						<p className="text-sm" role="status">
-							Preview for {csvPreview.fileName}:{" "}
-							{csvPreview.preview.rows.length} valid rows.
+							{t("Preview for")} {csvPreview.fileName}:{" "}
+							{csvPreview.preview.rows.length} {t("valid rows.")}
 						</p>
 						{csvPreview.preview.errors.length > 0 ? (
 							<ul
-								className="list-inside list-disc space-y-1 text-sm text-rose-200"
+								className="list-inside list-disc space-y-1 text-sm text-rose-700"
 								role="alert"
 							>
 								{csvPreview.preview.errors.map((error) => (
-									<li key={error}>{error}</li>
+									<li key={error}>{t(error)}</li>
 								))}
 							</ul>
 						) : null}
 						{csvPreview.preview.rows.length > 0 ? (
 							<div className="space-y-2">
-								<p className="text-xs text-slate-400">
-									Previewing the first{" "}
-									{Math.min(5, csvPreview.preview.rows.length)} of{" "}
-									{csvPreview.preview.rows.length} rows.
+								<p className="text-xs text-slate-500">
+									{t("Previewing the first")}{" "}
+									{Math.min(5, csvPreview.preview.rows.length)} {t("of")}{" "}
+									{csvPreview.preview.rows.length} {t("rows.")}
 								</p>
-								<div className="overflow-x-auto rounded-lg border border-slate-700">
+								<div className="overflow-x-auto rounded-lg border border-slate-200">
 									<table className="min-w-full text-left text-sm">
-										<caption className="sr-only">CSV import preview</caption>
-										<thead className="bg-slate-800 text-slate-200">
+										<caption className="sr-only">
+											{t("CSV import preview")}
+										</caption>
+										<thead className="bg-slate-100 text-slate-700">
 											<tr>
 												{columns.map((column) => (
 													<th className="px-3 py-2" key={column.id} scope="col">
@@ -1186,7 +1215,7 @@ export default function WorkspaceTableRows({
 												))}
 											</tr>
 										</thead>
-										<tbody className="divide-y divide-slate-700">
+										<tbody className="divide-y divide-slate-200">
 											{csvPreview.preview.rows.slice(0, 5).map((row) => (
 												<tr key={`csv-preview-${row.rowNumber}`}>
 													{columns.map((column) => (
@@ -1205,7 +1234,7 @@ export default function WorkspaceTableRows({
 						) : null}
 						<div className="flex flex-wrap gap-2">
 							<button
-								className="rounded-lg border border-slate-600 px-3 py-2 text-sm"
+								className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
 								disabled={csvImporting}
 								onClick={() => {
 									csvSelectionId.current += 1;
@@ -1213,10 +1242,10 @@ export default function WorkspaceTableRows({
 								}}
 								type="button"
 							>
-								Clear preview
+								{t("Clear preview")}
 							</button>
 							<button
-								className="rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
+								className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
 								disabled={
 									csvImporting ||
 									csvPreview.preview.errors.length > 0 ||
@@ -1226,22 +1255,22 @@ export default function WorkspaceTableRows({
 								type="button"
 							>
 								{csvImporting
-									? "Importing rows…"
+									? t("Importing rows…")
 									: `Import ${csvPreview.preview.rows.length} rows`}
 							</button>
 						</div>
 					</div>
 				) : null}
 				{csvImportFeedback ? (
-					<p className="text-sm text-slate-300" role="status">
-						{csvImportFeedback}
+					<p className="text-sm text-slate-600" role="status">
+						{t(csvImportFeedback)}
 					</p>
 				) : null}
 			</section>
 
 			<form className="mt-4 space-y-3" onSubmit={saveRow}>
 				<h5 className="font-medium">
-					{editingRowId ? "Edit row" : "Add a row"}
+					{editingRowId ? t("Edit row") : t("Add a row")}
 				</h5>
 				<div className="grid gap-3 sm:grid-cols-2">
 					{getWritableColumns(columns).map((column) => (
@@ -1255,7 +1284,7 @@ export default function WorkspaceTableRows({
 							{column.type === "BOOLEAN" ? (
 								<input
 									checked={inputValues[column.id] === true}
-									className="h-5 w-5 rounded border-slate-600 accent-emerald-400"
+									className="h-5 w-5 rounded border-slate-200 accent-indigo-600"
 									disabled={
 										status === "loading" ||
 										submitting ||
@@ -1273,7 +1302,7 @@ export default function WorkspaceTableRows({
 								/>
 							) : (
 								<input
-									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 									disabled={
 										status === "loading" ||
 										submitting ||
@@ -1289,7 +1318,7 @@ export default function WorkspaceTableRows({
 										}))
 									}
 									placeholder={
-										column.type === "TEXT" ? "Optional text" : undefined
+										column.type === "TEXT" ? t("Optional text") : undefined
 									}
 									type={
 										column.type === "NUMBER"
@@ -1312,16 +1341,16 @@ export default function WorkspaceTableRows({
 					<p
 						className={
 							feedback.kind === "error"
-								? "text-sm text-rose-200"
-								: "text-sm text-emerald-200"
+								? "text-sm text-rose-700"
+								: "text-sm text-emerald-700"
 						}
 						role={feedback.kind === "error" ? "alert" : "status"}
 					>
-						{feedback.message}
+						{t(feedback.message)}
 					</p>
 				) : null}
 				<button
-					className="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60 sm:w-auto"
+					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
 					disabled={
 						status !== "ready" ||
 						submitting ||
@@ -1332,20 +1361,20 @@ export default function WorkspaceTableRows({
 				>
 					{submitting
 						? editingRowId
-							? "Saving row…"
-							: "Creating row…"
+							? t("Saving row…")
+							: t("Creating row…")
 						: editingRowId
-							? "Save row"
-							: "Create row"}
+							? t("Save row")
+							: t("Create row")}
 				</button>
 				{editingRowId ? (
 					<button
-						className="rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold disabled:opacity-60"
+						className="rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold disabled:opacity-60"
 						disabled={submitting || deletingRowId !== null || csvImporting}
 						onClick={cancelEdit}
 						type="button"
 					>
-						Cancel edit
+						{t("Cancel edit")}
 					</button>
 				) : null}
 			</form>

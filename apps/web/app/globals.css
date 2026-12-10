@@ -1,1 +1,22 @@
 @import "tailwindcss";
+
+:root {
+	color-scheme: light;
+}
+
+html {
+	min-height: 100%;
+	scroll-behavior: smooth;
+}
+
+body {
+	min-height: 100vh;
+	margin: 0;
+	background: #f4f6fb;
+	color: #0f172a;
+}
+
+::selection {
+	background: #c7d2fe;
+	color: #1e1b4b;
+}
