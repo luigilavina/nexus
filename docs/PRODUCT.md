@@ -28,11 +28,9 @@ An individual can sign in, organize work into projects and tasks in a private wo
 
 The first release covers individual use and basic progress tracking. Shared workspaces, invitations, advanced collaboration, calendar features, customizable tables, advanced analytics, and AI-assisted workflows are deferred. Use fictional data in demos.
 
-### Open decisions
+### Workspace onboarding
 
-| Decision | Resolve before |
-| --- | --- |
-| Whether registration creates a private workspace automatically or prompts the user to set it up after signing in. | Implementing workspace onboarding. |
+Registration creates an account only; it does not sign the user in or create a workspace. After signing in, a user without workspace membership is prompted to create a private workspace. See [ADR 0007](decisions/0007-workspace-onboarding.md).
 
 Deleting a project permanently deletes its tasks. The web client must ask for confirmation before deletion. See [ADR 0004](decisions/0004-project-deletion.md).
 
