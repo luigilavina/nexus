@@ -37,6 +37,12 @@ npm run dev --workspace @nexus/api
 
 Open [http://localhost:3001/health](http://localhost:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
 
+## Agent proposal and approval API
+
+Authenticated workspace members can create a pending proposal at `POST /workspaces/:workspaceId/agent-runs` and read it at `GET /workspaces/:workspaceId/agent-runs/:runId`. Proposal creation, approval, and rejection require the configured web `Origin`. The body contains between 1 and 20 structured task actions in an `actions` array; supported `actionType` values are `TASK_STATUS_UPDATE` with `status` (`TODO`, `IN_PROGRESS`, or `DONE`), `TASK_PRIORITY_UPDATE` with `priority` (`LOW`, `MEDIUM`, or `HIGH`), `TASK_DUE_DATE_SET` with a `dueDate` in `YYYY-MM-DD`, and `TASK_DUE_DATE_CLEAR`. Every action includes a `taskId`. The API derives the initiator from the session and checks current workspace membership and task ownership.
+
+The response contains the ordered action references and values, state, proposal version, creation time, and expiry; it does not include task titles or descriptions. Proposals begin in `PENDING_APPROVAL` at version `1` and expire 15 minutes after creation. Reads do not extend that window. Any current workspace member can decide using `POST /workspaces/:workspaceId/agent-runs/:runId/approve` or `/reject` with exactly `{ "proposalVersion": 1 }`. Decisions are audited with the authenticated member as actor. Stale versions, terminal runs, and expired decisions return HTTP 409; an expired pending run is moved to `EXPIRED` and receives an `APPROVAL_EXPIRED` event. Approval and rejection do not execute task changes.
+
 ## Workspace task analytics
 
 Signed-in workspace members can request `GET /workspaces/:workspaceId/analytics/tasks`. The API aggregates tasks across the workspace's projects and returns `totalTasks`, `countsByStatus` (`TODO`, `IN_PROGRESS`, and `DONE`), `completionRate`, and `overdueTasks`; it does not return task records. The completion rate is the percentage of tasks in `DONE`, rounded to one decimal place, or zero when there are no tasks. A task is overdue when its date-only due date is earlier than the current UTC calendar date and its status is not `DONE`; a due date of today is not overdue. An optional `projectId` query parameter limits the aggregate to a project in that workspace. Requests from non-members or for a project outside the workspace use the existing workspace-not-found response.

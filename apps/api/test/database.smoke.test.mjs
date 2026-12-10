@@ -2291,7 +2291,222 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(unknownAgentProposalRead.status, 404);
 
+  const decisionBody = { proposalVersion: agentProposal.proposalVersion };
+  const approvePath = `${proposalReadPath}/approve`;
+  const unauthenticatedAgentApproval = await request(approvePath, {
+    body: decisionBody,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedAgentApproval.status, 401);
+  const invalidAgentDecision = await request(approvePath, {
+    body: { proposalVersion: 0 },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidAgentDecision.status, 400);
+  const oversizedAgentDecisionVersion = await request(approvePath, {
+    body: { proposalVersion: 2_147_483_648 },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedAgentDecisionVersion.status, 400);
+  const unexpectedAgentDecisionField = await request(approvePath, {
+    body: {
+      ...decisionBody,
+      actorUserId: "00000000-0000-4000-8000-000000000002",
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unexpectedAgentDecisionField.status, 400);
+  const nonMemberAgentDecision = await request(approvePath, {
+    body: decisionBody,
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberAgentDecision.status, 404);
+  const wrongWorkspaceAgentDecision = await request(
+    `/workspaces/${otherWorkspace.id}/agent-runs/${agentProposal.id}/approve`,
+    {
+      body: decisionBody,
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(wrongWorkspaceAgentDecision.status, 404);
+  const staleAgentDecision = await request(approvePath, {
+    body: { proposalVersion: agentProposal.proposalVersion + 1 },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(staleAgentDecision.status, 409);
+  assert.equal(
+    await prisma.agentAuditEvent.count({
+      where: { agentRunId: agentProposal.id },
+    }),
+    1,
+  );
+
+  const approvedAgentProposal = await request(approvePath, {
+    body: decisionBody,
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(approvedAgentProposal.status, 200);
+  assert.equal((await approvedAgentProposal.json()).state, "APPROVED");
+  const approvedAgentRun = await prisma.agentRun.findUnique({
+    where: { id: agentProposal.id },
+    include: { auditEvents: { orderBy: { occurredAt: "asc" } } },
+  });
+  assert.ok(approvedAgentRun);
+  assert.equal(approvedAgentRun.state, "APPROVED");
+  assert.equal(approvedAgentRun.auditEvents.length, 2);
+  assert.equal(approvedAgentRun.auditEvents[1].eventType, "APPROVAL_GRANTED");
+  assert.equal(approvedAgentRun.auditEvents[1].outcomeCode, "ACCEPTED");
+  assert.equal(approvedAgentRun.auditEvents[1].actorUserId, responseUser.id);
+  const repeatedAgentApproval = await request(approvePath, {
+    body: decisionBody,
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(repeatedAgentApproval.status, 409);
+  assert.equal(
+    await prisma.agentAuditEvent.count({
+      where: { agentRunId: agentProposal.id },
+    }),
+    2,
+  );
+
+  const createAgentProposal = async () => {
+    const response = await request(agentRunsPath, {
+      body: { actions: agentActions },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const rejectedAgentProposal = await createAgentProposal();
+  const rejectedAgentResponse = await request(
+    `${agentRunsPath}/${rejectedAgentProposal.id}/reject`,
+    {
+      body: { proposalVersion: rejectedAgentProposal.proposalVersion },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(rejectedAgentResponse.status, 200);
+  assert.equal((await rejectedAgentResponse.json()).state, "REJECTED");
+  const rejectedAgentRun = await prisma.agentRun.findUnique({
+    where: { id: rejectedAgentProposal.id },
+    include: { auditEvents: { orderBy: { occurredAt: "asc" } } },
+  });
+  assert.ok(rejectedAgentRun);
+  assert.equal(rejectedAgentRun.auditEvents.length, 2);
+  assert.equal(rejectedAgentRun.auditEvents[1].eventType, "APPROVAL_REJECTED");
+  assert.equal(rejectedAgentRun.auditEvents[1].outcomeCode, "REJECTED");
+  assert.equal(rejectedAgentRun.auditEvents[1].actorUserId, responseUser.id);
+
+  const expiredAgentProposal = await createAgentProposal();
+  await prisma.agentRun.update({
+    where: { id: expiredAgentProposal.id },
+    data: { expiresAt: new Date(Date.now() - 60 * 1000) },
+  });
+  const staleExpiredAgentDecision = await request(
+    `${agentRunsPath}/${expiredAgentProposal.id}/approve`,
+    {
+      body: { proposalVersion: expiredAgentProposal.proposalVersion + 1 },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(staleExpiredAgentDecision.status, 409);
+  const pendingExpiredAgentRun = await prisma.agentRun.findUnique({
+    where: { id: expiredAgentProposal.id },
+    include: { auditEvents: true },
+  });
+  assert.ok(pendingExpiredAgentRun);
+  assert.equal(pendingExpiredAgentRun.state, "PENDING_APPROVAL");
+  assert.equal(pendingExpiredAgentRun.auditEvents.length, 1);
+  const expiredAgentDecision = await request(
+    `${agentRunsPath}/${expiredAgentProposal.id}/approve`,
+    {
+      body: { proposalVersion: expiredAgentProposal.proposalVersion },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(expiredAgentDecision.status, 409);
+  const expiredAgentRun = await prisma.agentRun.findUnique({
+    where: { id: expiredAgentProposal.id },
+    include: { auditEvents: { orderBy: { occurredAt: "asc" } } },
+  });
+  assert.ok(expiredAgentRun);
+  assert.equal(expiredAgentRun.state, "EXPIRED");
+  assert.equal(expiredAgentRun.auditEvents.length, 2);
+  assert.equal(expiredAgentRun.auditEvents[1].eventType, "APPROVAL_EXPIRED");
+  assert.equal(expiredAgentRun.auditEvents[1].outcomeCode, "EXPIRED");
+  assert.equal(expiredAgentRun.auditEvents[1].actorType, "SYSTEM");
+  const repeatedExpiredAgentDecision = await request(
+    `${agentRunsPath}/${expiredAgentProposal.id}/reject`,
+    {
+      body: { proposalVersion: expiredAgentProposal.proposalVersion },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(repeatedExpiredAgentDecision.status, 409);
+  assert.equal(
+    await prisma.agentAuditEvent.count({
+      where: { agentRunId: expiredAgentProposal.id },
+    }),
+    2,
+  );
+
+  const concurrentAgentProposal = await createAgentProposal();
+  const concurrentDecisionBody = {
+    proposalVersion: concurrentAgentProposal.proposalVersion,
+  };
+  const [concurrentApproval, concurrentRejection] = await Promise.all([
+    request(`${agentRunsPath}/${concurrentAgentProposal.id}/approve`, {
+      body: concurrentDecisionBody,
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    }),
+    request(`${agentRunsPath}/${concurrentAgentProposal.id}/reject`, {
+      body: concurrentDecisionBody,
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    }),
+  ]);
+  assert.deepEqual(
+    [concurrentApproval.status, concurrentRejection.status].sort(),
+    [200, 409],
+  );
+  const concurrentAgentRun = await prisma.agentRun.findUnique({
+    where: { id: concurrentAgentProposal.id },
+    include: { auditEvents: true },
+  });
+  assert.ok(concurrentAgentRun);
+  assert.ok(["APPROVED", "REJECTED"].includes(concurrentAgentRun.state));
+  assert.equal(
+    concurrentAgentRun.auditEvents.filter(
+      ({ eventType }) =>
+        eventType === "APPROVAL_GRANTED" || eventType === "APPROVAL_REJECTED",
+    ).length,
+    1,
+  );
+
+  const approvedTask = await prisma.task.findUnique({
+    where: { id: agentProposalTasks[0].id },
+    select: { status: true, priority: true },
+  });
+  assert.deepEqual(approvedTask, { status: "TODO", priority: "MEDIUM" });
+
   await prisma.agentRun.delete({ where: { id: agentProposal.id } });
+  await prisma.agentRun.delete({ where: { id: rejectedAgentProposal.id } });
+  await prisma.agentRun.delete({ where: { id: expiredAgentProposal.id } });
+  await prisma.agentRun.delete({ where: { id: concurrentAgentProposal.id } });
   await prisma.task.deleteMany({
     where: { id: { in: agentProposalTasks.map(({ id }) => id) } },
   });

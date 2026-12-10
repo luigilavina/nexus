@@ -29,7 +29,8 @@ An implementation must enforce these lifecycle states and transitions:
 | `rejected`, `cancelled`, `expired`, `applied`, `failed` | none | These are terminal outcomes. A revised proposal starts a new version and requires new approval. |
 
 - Approval is an explicit user action after the exact action list is displayed. It binds to the authenticated user, workspace, run, immutable proposal version, and exact operation set. Approval does not grant a reusable capability for later proposals or other resources.
-- Every approval has a bounded expiry. The application must reject approval after expiry and must not silently extend it. The implementation ticket will set the appropriate duration and persistence format.
+- Every approval has a bounded expiry. The initial implementation uses a 15-minute window from proposal creation. Reads do not extend it. A decision request after expiry moves a still-pending run to `expired` and records an expiry audit event.
+- Any current workspace member may approve or reject a pending proposal after reviewing it. The decision is bound to the authenticated member and records that member as the audit actor.
 - Editing a proposal, changing its workspace or actor, or changing its action set invalidates the pending approval. The revised proposal must be reviewed and approved again.
 - A rejection, cancellation, expiry, or failed validation cannot trigger a mutation. The user must start a new run to propose a different action.
 - A client cannot mark a proposal approved. The server verifies the authenticated actor and valid state transition.
