@@ -11,7 +11,7 @@ type Task = {
 
 type Project = { id: string; name: string };
 type LoadStatus = "idle" | "loading" | "ready" | "error";
-type ViewMode = "month" | "week";
+type ViewMode = "day" | "week" | "month";
 
 type Props = {
 	workspaceId: string;
@@ -168,7 +168,9 @@ export default function WorkspaceTaskCalendar({
 		date.setUTCDate(weekStart.getUTCDate() + index);
 		return toDateKey(date);
 	});
-	const calendarDays = viewMode === "month" ? monthDays : weekDays;
+	const dayDays = [focusedDateKey];
+	const calendarDays =
+		viewMode === "month" ? monthDays : viewMode === "week" ? weekDays : dayDays;
 	const tasksByDate = useMemo(() => {
 		const byDate = new Map<string, Task[]>();
 		for (const task of tasks) {
@@ -184,18 +186,29 @@ export default function WorkspaceTaskCalendar({
 	}, [tasks]);
 	const hasPeriodTasks = calendarDays.some(
 		(dateKey) =>
-			(viewMode === "week" || dateKey.startsWith(`${monthPrefix}-`)) &&
+			(viewMode !== "month" || dateKey.startsWith(`${monthPrefix}-`)) &&
 			tasksByDate.has(dateKey),
 	);
 	const monthTitle = monthFormatter.format(monthStart);
 	const weekTitle = `${calendarDateFormatter.format(new Date(`${weekDays[0]}T00:00:00Z`))} to ${calendarDateFormatter.format(new Date(`${weekDays[6]}T00:00:00Z`))}`;
-	const periodTitle = viewMode === "month" ? monthTitle : weekTitle;
+	const periodTitle =
+		viewMode === "month"
+			? monthTitle
+			: viewMode === "week"
+				? weekTitle
+				: calendarDateFormatter.format(focusDate);
 
 	function changePeriod(offset: number) {
 		const nextDate =
 			viewMode === "month"
 				? new Date(Date.UTC(focusYear, focusMonth + offset, 1))
-				: new Date(Date.UTC(focusYear, focusMonth, focusDay + offset * 7));
+				: new Date(
+						Date.UTC(
+							focusYear,
+							focusMonth,
+							focusDay + offset * (viewMode === "week" ? 7 : 1),
+						),
+					);
 		setFocusedDateKey(toDateKey(nextDate));
 	}
 	return (
@@ -210,6 +223,14 @@ export default function WorkspaceTaskCalendar({
 			<div className="mt-4 space-y-4">
 				<fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
 					<legend className="sr-only">Calendar view</legend>
+					<button
+						aria-pressed={viewMode === "day"}
+						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "day" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
+						onClick={() => setViewMode("day")}
+						type="button"
+					>
+						Day
+					</button>
 					<button
 						aria-pressed={viewMode === "month"}
 						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-200" : "border-slate-600"}`}
@@ -273,7 +294,9 @@ export default function WorkspaceTaskCalendar({
 					<>
 						{loadStatus === "ready" && !hasPeriodTasks ? (
 							<p className="text-sm text-slate-300" role="status">
-								No tasks with due dates in this {viewMode}.
+								{viewMode === "day"
+									? "No tasks with due dates on this day."
+									: `No tasks with due dates in this ${viewMode}.`}
 							</p>
 						) : null}
 						{viewMode === "month" ? (
@@ -287,13 +310,13 @@ export default function WorkspaceTaskCalendar({
 						) : null}
 						<ol
 							aria-label={`${periodTitle} calendar days`}
-							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : "grid-cols-7"}`}
+							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
 						>
 							{calendarDays.map((dateKey) => {
 								const isCurrentMonth =
-									viewMode === "week" || dateKey.startsWith(`${monthPrefix}-`);
+									viewMode !== "month" || dateKey.startsWith(`${monthPrefix}-`);
 								const dayTasks =
-									viewMode === "week" || isCurrentMonth
+									viewMode !== "month" || isCurrentMonth
 										? (tasksByDate.get(dateKey) ?? [])
 										: [];
 								const day = Number(dateKey.slice(-2));
@@ -306,7 +329,7 @@ export default function WorkspaceTaskCalendar({
 										key={dateKey}
 									>
 										<time className="text-xs font-medium" dateTime={dateKey}>
-											{viewMode === "week" ? (
+											{viewMode !== "month" ? (
 												weekDateFormatter.format(date)
 											) : (
 												<>
