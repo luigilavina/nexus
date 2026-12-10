@@ -41,6 +41,8 @@ Create a private workspace with `POST /workspaces` while signed in, using a JSON
 
 Create a project in a workspace with `POST /workspaces/{workspaceId}/projects` and a JSON body such as `{"name":"Planning"}`. List projects with `GET /workspaces/{workspaceId}/projects`, read one with `GET /workspaces/{workspaceId}/projects/{projectId}`, update its name with `PATCH /workspaces/{workspaceId}/projects/{projectId}`, and permanently delete it with `DELETE /workspaces/{workspaceId}/projects/{projectId}`. Each endpoint requires a valid session and membership in the specified workspace; requests for a missing or inaccessible workspace or project return HTTP 404. Project names are trimmed and must contain 1 to 100 characters. Create, update, and delete requests also require an `Origin` matching `WEB_ORIGIN`. Project deletion permanently deletes its tasks; the future web client must ask for confirmation before deletion.
 
+Create a task with `POST /workspaces/{workspaceId}/projects/{projectId}/tasks` using a JSON body such as `{"title":"Review the roadmap"}`. List tasks with `GET /workspaces/{workspaceId}/projects/{projectId}/tasks`. Both endpoints require a valid session and membership in the workspace containing the project. A project that does not belong to the specified workspace or is inaccessible returns HTTP 404. Task titles are trimmed and must contain 1 to 200 characters. Creation also requires an `Origin` matching `WEB_ORIGIN`. This initial task API does not yet include status, priority, or due date.
+
 Run the API checks from the repository root.
 
 ```sh
