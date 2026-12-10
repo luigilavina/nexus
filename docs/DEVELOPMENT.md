@@ -23,7 +23,7 @@ npm run typecheck --workspace @nexus/web
 npm run build --workspace @nexus/web
 ```
 
-The web home page supports account registration, sign-in, session restoration, and sign-out through the API. Browser requests include credentials so the API can set and validate its HttpOnly session cookie; the web app never stores the session token in JavaScript storage. Registration creates an account but does not sign in or create a workspace. The workspace onboarding choice remains open.
+The web home page supports account registration, sign-in, session restoration, and sign-out through the API. Browser requests include credentials so the API can set and validate its HttpOnly session cookie; the web app never stores the session token in JavaScript storage. Registration creates an account but does not sign in or create a workspace. After sign-in, a user without workspace membership is prompted to create a private workspace. See [ADR 0007](decisions/0007-workspace-onboarding.md); the web onboarding screen is tracked separately.
 
 To serve the production build locally, run `npm run start --workspace @nexus/web` after the build succeeds.
 
