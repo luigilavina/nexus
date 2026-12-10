@@ -305,6 +305,15 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				`a ${width}px desktop viewport`,
 				[webServer, chromeDriver],
 			);
+			await waitFor(
+				async () =>
+					(await executeScript(
+						sessionId,
+						"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left",
+					)) === 0,
+				`the sidebar to settle at the edge of a ${width}px desktop viewport`,
+				[webServer, chromeDriver],
+			);
 
 			const opened = await executeScript(
 				sessionId,
