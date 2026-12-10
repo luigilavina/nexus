@@ -6,6 +6,7 @@
     "dev": "next dev",
     "lint": "biome lint . --error-on-warnings",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test app/workspace-assistant-response.test.ts app/workspace-table-row-sorting.test.ts app/workspace-table-row-filtering.test.ts app/workspace-table-row-csv.test.ts app/workspace-table-row-import.test.ts",
+    "test:browser": "node --test test/workspace-shell.browser.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "next build",
     "start": "next start"
