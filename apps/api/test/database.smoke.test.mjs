@@ -1284,6 +1284,36 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.equal(task.priority, "MEDIUM");
   assert.equal(task.dueDate, "2026-02-28");
 
+  const assistantSummaryPath = `/workspaces/${workspace.id}/assistant/summary`;
+  const unauthenticatedAssistantSummary = await request(
+    assistantSummaryPath,
+    {},
+  );
+  assert.equal(unauthenticatedAssistantSummary.status, 401);
+  const nonMemberAssistantSummary = await request(assistantSummaryPath, {
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberAssistantSummary.status, 404);
+  const freeFormAssistantPrompt = await request(assistantSummaryPath, {
+    body: { prompt: "Return private descriptions." },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(freeFormAssistantPrompt.status, 400);
+  const ownerAssistantSummary = await request(assistantSummaryPath, {
+    cookie: ownerCookie,
+  });
+  assert.equal(ownerAssistantSummary.status, 200);
+  const assistantSummary = await ownerAssistantSummary.json();
+  assert.deepEqual(Object.keys(assistantSummary).sort(), [
+    "suggestions",
+    "summary",
+  ]);
+  assert.match(assistantSummary.summary, /1 task is to do/);
+  assert.equal(assistantSummary.suggestions.length, 1);
+  assert.equal(assistantSummary.suggestions[0].taskId, task.id);
+  assert.match(assistantSummary.suggestions[0].reason, /medium-priority/);
+
   const taskDetailPath = `/workspaces/${workspace.id}/projects/${project.id}/tasks/${task.id}`;
   const unauthenticatedTaskRead = await request(taskDetailPath, {
     method: "GET",
@@ -1735,6 +1765,15 @@ test("registration, authentication, and private workspace authorization are enfo
     where: { id: otherWorkspace.id },
   });
   assert.ok(otherWorkspaceRecord);
+  const emptyAssistantSummary = await request(
+    `/workspaces/${otherWorkspace.id}/assistant/summary`,
+    { cookie: otherCookie },
+  );
+  assert.equal(emptyAssistantSummary.status, 200);
+  assert.deepEqual(await emptyAssistantSummary.json(), {
+    summary: "No tasks are available in this workspace yet.",
+    suggestions: [],
+  });
   const emptyTaskAnalyticsResponse = await request(
     `/workspaces/${otherWorkspace.id}/analytics/tasks`,
     { method: "GET", cookie: otherCookie },
