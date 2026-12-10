@@ -24,6 +24,71 @@ enum TaskPriority {
   @@map("task_priority")
 }
 
+enum AgentRunState {
+  DRAFT            @map("draft")
+  PENDING_APPROVAL @map("pending_approval")
+  APPROVED         @map("approved")
+  EXECUTING        @map("executing")
+  REJECTED         @map("rejected")
+  CANCELLED        @map("cancelled")
+  EXPIRED          @map("expired")
+  APPLIED          @map("applied")
+  FAILED           @map("failed")
+
+  @@map("agent_run_state")
+}
+
+enum AgentActionType {
+  TASK_STATUS_UPDATE   @map("task_status_update")
+  TASK_PRIORITY_UPDATE @map("task_priority_update")
+  TASK_DUE_DATE_SET    @map("task_due_date_set")
+  TASK_DUE_DATE_CLEAR  @map("task_due_date_clear")
+
+  @@map("agent_action_type")
+}
+
+enum AgentAuditEventType {
+  PROPOSAL_CREATED   @map("proposal_created")
+  PROPOSAL_VERSIONED @map("proposal_versioned")
+  APPROVAL_GRANTED   @map("approval_granted")
+  APPROVAL_REJECTED  @map("approval_rejected")
+  RUN_CANCELLED      @map("run_cancelled")
+  APPROVAL_EXPIRED   @map("approval_expired")
+  EXECUTION_STARTED  @map("execution_started")
+  ACTION_APPLIED     @map("action_applied")
+  ACTION_FAILED      @map("action_failed")
+
+  @@map("agent_audit_event_type")
+}
+
+enum AgentAuditOutcomeCode {
+  NOT_APPLICABLE    @map("not_applicable")
+  ACCEPTED          @map("accepted")
+  REJECTED          @map("rejected")
+  CANCELLED         @map("cancelled")
+  EXPIRED           @map("expired")
+  INVALID_STATE     @map("invalid_state")
+  VALIDATION_FAILED @map("validation_failed")
+  APPLIED           @map("applied")
+  FAILED            @map("failed")
+  UNKNOWN           @map("unknown")
+
+  @@map("agent_audit_outcome_code")
+}
+
+enum AgentActorType {
+  USER   @map("user")
+  SYSTEM @map("system")
+
+  @@map("agent_actor_type")
+}
+
+enum AgentResourceType {
+  TASK @map("task")
+
+  @@map("agent_resource_type")
+}
+
 enum TableColumnType {
   TEXT
   NUMBER
@@ -34,12 +99,14 @@ enum TableColumnType {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  sessions    Session[]
-  memberships WorkspaceMembership[]
+  id           String                @id @default(uuid()) @db.Uuid
+  email        String                @unique
+  passwordHash String                @map("password_hash")
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions     Session[]
+  memberships  WorkspaceMembership[]
+  agentRuns    AgentRun[]            @relation("AgentRunInitiator")
+  agentEvents  AgentAuditEvent[]     @relation("AgentAuditActor")
 
   @@map("users")
 }
@@ -65,6 +132,8 @@ model Workspace {
   projects    Project[]
   events      CalendarEvent[]
   tables      CustomTable[]
+  agentRuns   AgentRun[]
+  agentEvents AgentAuditEvent[]
 
   @@map("workspaces")
 }
@@ -120,12 +189,12 @@ model CalendarEvent {
 }
 
 model CustomTable {
-  id          String    @id @default(uuid()) @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
   name        String
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   columns     TableColumn[]
   rows        TableRow[]
 
@@ -156,4 +225,66 @@ model TableRow {
 
   @@index([tableId, createdAt])
   @@map("table_rows")
+}
+
+model AgentRun {
+  id              String            @id @default(uuid()) @db.Uuid
+  workspaceId     String            @map("workspace_id") @db.Uuid
+  initiatorUserId String            @map("initiator_user_id") @db.Uuid
+  state           AgentRunState     @default(DRAFT)
+  proposalVersion Int               @default(1) @map("proposal_version")
+  expiresAt       DateTime          @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  initiator       User              @relation("AgentRunInitiator", fields: [initiatorUserId], references: [id], onDelete: Cascade)
+  actions         AgentRunAction[]
+  auditEvents     AgentAuditEvent[]
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, state, expiresAt])
+  @@index([initiatorUserId, createdAt])
+  @@map("agent_runs")
+}
+
+model AgentRunAction {
+  id           String          @id @default(uuid()) @db.Uuid
+  workspaceId  String          @map("workspace_id") @db.Uuid
+  agentRunId   String          @map("agent_run_id") @db.Uuid
+  position     Int
+  actionType   AgentActionType @map("action_type")
+  resourceId   String          @map("resource_id") @db.Uuid
+  taskStatus   TaskStatus?     @map("task_status")
+  taskPriority TaskPriority?   @map("task_priority")
+  dueDate      DateTime?       @map("due_date") @db.Date
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  agentRun     AgentRun        @relation(fields: [agentRunId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+
+  @@unique([agentRunId, position])
+  @@index([workspaceId, agentRunId, position])
+  @@map("agent_run_actions")
+}
+
+model AgentAuditEvent {
+  id              String                @id @default(uuid()) @db.Uuid
+  workspaceId     String                @map("workspace_id") @db.Uuid
+  agentRunId      String                @map("agent_run_id") @db.Uuid
+  proposalVersion Int                   @map("proposal_version")
+  actorType       AgentActorType        @map("actor_type")
+  actorUserId     String?               @map("actor_user_id") @db.Uuid
+  eventType       AgentAuditEventType   @map("event_type")
+  actionType      AgentActionType?      @map("action_type")
+  resourceType    AgentResourceType?    @map("resource_type")
+  resourceId      String?               @map("resource_id") @db.Uuid
+  outcomeCode     AgentAuditOutcomeCode @map("outcome_code")
+  occurredAt      DateTime              @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun        AgentRun              @relation(fields: [agentRunId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  actor           User?                 @relation("AgentAuditActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, occurredAt])
+  @@index([agentRunId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@map("agent_audit_events")
 }
