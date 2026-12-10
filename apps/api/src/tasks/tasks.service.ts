@@ -9,6 +9,7 @@ import type { Prisma } from "../generated/prisma/client";
 
 interface TaskInput {
   title: string;
+  dueDate: Date | null;
 }
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "DONE";
@@ -18,6 +19,7 @@ interface TaskUpdateInput {
   title?: string;
   status?: TaskStatus;
   priority?: TaskPriority;
+  dueDate?: Date | null;
 }
 
 const taskStatuses = new Set<TaskStatus>(["TODO", "IN_PROGRESS", "DONE"]);
@@ -37,7 +39,7 @@ export class TasksService {
     this.assertUuid(workspaceId, "Workspace");
     this.assertUuid(projectId, "Project");
 
-    return this.prisma.client.$transaction(async (transaction) => {
+    const task = await this.prisma.client.$transaction(async (transaction) => {
       const project = await this.findAccessibleProject(
         transaction,
         workspaceId,
@@ -46,24 +48,31 @@ export class TasksService {
       );
 
       return transaction.task.create({
-        data: { projectId: project.id, title: taskInput.title },
+        data: {
+          projectId: project.id,
+          title: taskInput.title,
+          dueDate: taskInput.dueDate,
+        },
         select: {
           id: true,
           projectId: true,
           title: true,
           status: true,
           priority: true,
+          dueDate: true,
           createdAt: true,
         },
       });
     });
+
+    return this.serializeTask(task);
   }
 
   async list(workspaceId: string, projectId: string, userId: string) {
     this.assertUuid(workspaceId, "Workspace");
     this.assertUuid(projectId, "Project");
 
-    return this.prisma.client.$transaction(async (transaction) => {
+    const tasks = await this.prisma.client.$transaction(async (transaction) => {
       const project = await this.findAccessibleProject(
         transaction,
         workspaceId,
@@ -79,11 +88,14 @@ export class TasksService {
           title: true,
           status: true,
           priority: true,
+          dueDate: true,
           createdAt: true,
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
     });
+
+    return tasks.map((task) => this.serializeTask(task));
   }
 
   async read(
@@ -94,7 +106,7 @@ export class TasksService {
   ) {
     this.assertTaskRouteIds(workspaceId, projectId, taskId);
 
-    return this.prisma.client.$transaction(async (transaction) => {
+    const task = await this.prisma.client.$transaction(async (transaction) => {
       const project = await this.findAccessibleProject(
         transaction,
         workspaceId,
@@ -109,6 +121,7 @@ export class TasksService {
           title: true,
           status: true,
           priority: true,
+          dueDate: true,
           createdAt: true,
         },
       });
@@ -119,6 +132,8 @@ export class TasksService {
 
       return task;
     });
+
+    return this.serializeTask(task);
   }
 
   async update(
@@ -131,7 +146,7 @@ export class TasksService {
     const taskInput = this.parseUpdateInput(input);
     this.assertTaskRouteIds(workspaceId, projectId, taskId);
 
-    return this.prisma.client.$transaction(async (transaction) => {
+    const task = await this.prisma.client.$transaction(async (transaction) => {
       const project = await this.findAccessibleProject(
         transaction,
         workspaceId,
@@ -155,10 +170,13 @@ export class TasksService {
           title: true,
           status: true,
           priority: true,
+          dueDate: true,
           createdAt: true,
         },
       });
     });
+
+    return this.serializeTask(task);
   }
 
   async delete(
@@ -215,7 +233,9 @@ export class TasksService {
 
     const fields = input as Record<string, unknown>;
     if (
-      Object.keys(fields).some((field) => field !== "title") ||
+      Object.keys(fields).some(
+        (field) => !["title", "dueDate"].includes(field),
+      ) ||
       typeof fields.title !== "string"
     ) {
       throw new BadRequestException("Invalid task data.");
@@ -226,7 +246,11 @@ export class TasksService {
       throw new BadRequestException("Invalid task data.");
     }
 
-    return { title };
+    const dueDate = Object.hasOwn(fields, "dueDate")
+      ? this.parseDueDate(fields.dueDate)
+      : null;
+
+    return { title, dueDate };
   }
 
   private parseUpdateInput(input: unknown): TaskUpdateInput {
@@ -238,7 +262,9 @@ export class TasksService {
     const keys = Object.keys(fields);
     if (
       keys.length === 0 ||
-      keys.some((field) => !["title", "status", "priority"].includes(field))
+      keys.some(
+        (field) => !["title", "status", "priority", "dueDate"].includes(field),
+      )
     ) {
       throw new BadRequestException("Invalid task data.");
     }
@@ -275,7 +301,41 @@ export class TasksService {
       result.priority = fields.priority as TaskPriority;
     }
 
+    if (Object.hasOwn(fields, "dueDate")) {
+      result.dueDate = this.parseDueDate(fields.dueDate);
+    }
+
     return result;
+  }
+
+  private parseDueDate(value: unknown): Date | null {
+    if (value === null) {
+      return null;
+    }
+
+    if (
+      typeof value !== "string" ||
+      !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+      throw new BadRequestException("Invalid task data.");
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (
+      Number.isNaN(date.valueOf()) ||
+      date.toISOString().slice(0, 10) !== value
+    ) {
+      throw new BadRequestException("Invalid task data.");
+    }
+
+    return date;
+  }
+
+  private serializeTask<T extends { dueDate: Date | null }>(task: T) {
+    return {
+      ...task,
+      dueDate: task.dueDate?.toISOString().slice(0, 10) ?? null,
+    };
   }
 
   private assertTaskRouteIds(

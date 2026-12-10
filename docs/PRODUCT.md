@@ -38,7 +38,11 @@ Deleting a project permanently deletes its tasks. The web client must ask for co
 
 ### Task status and priority
 
-Tasks use the statuses `TODO`, `IN_PROGRESS`, and `DONE`; new tasks default to `TODO`. Priorities are `LOW`, `MEDIUM`, and `HIGH`; new tasks default to `MEDIUM`. Task editing, due-date behavior, and Kanban interactions are defined in their implementation tickets. See [ADR 0005](decisions/0005-task-status-and-priority.md).
+Tasks use the statuses `TODO`, `IN_PROGRESS`, and `DONE`; new tasks default to `TODO`. Priorities are `LOW`, `MEDIUM`, and `HIGH`; new tasks default to `MEDIUM`. Task editing and Kanban interactions are defined in their implementation tickets. See [ADR 0005](decisions/0005-task-status-and-priority.md).
+
+### Task due dates
+
+Due dates are optional calendar dates in `YYYY-MM-DD` format. They have no time of day or time zone; new tasks have no due date, and clients clear a due date by setting it to `null`. See [ADR 0006](decisions/0006-task-due-dates.md).
 
 Product scope and roadmap changes require owner approval.
 
