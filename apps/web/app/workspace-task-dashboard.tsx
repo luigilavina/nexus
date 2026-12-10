@@ -12,6 +12,7 @@ type Props = {
 };
 
 type Counts = Record<TaskStatus, number>;
+type ActivityRange = 3 | 6 | 12;
 type Summary = {
 	totalTasks: number;
 	countsByStatus: Counts;
@@ -74,8 +75,11 @@ function isAnalyticsSummary(value: unknown): value is Summary {
 	return (summary.totalTasks as number) === todo + inProgress + done;
 }
 
-function isActivitySeries(value: unknown): value is ActivityPoint[] {
-	if (!Array.isArray(value) || value.length !== 12) return false;
+function isActivitySeries(
+	value: unknown,
+	expectedMonths: number,
+): value is ActivityPoint[] {
+	if (!Array.isArray(value) || value.length !== expectedMonths) return false;
 	let previousMonth = "";
 	for (const item of value) {
 		if (typeof item !== "object" || item === null) return false;
@@ -104,6 +108,7 @@ export default function WorkspaceTaskDashboard({
 	const [summary, setSummary] = useState<Summary | null>(null);
 	const [activity, setActivity] = useState<ActivityPoint[]>([]);
 	const [selectedProjectId, setSelectedProjectId] = useState("");
+	const [activityMonths, setActivityMonths] = useState<ActivityRange>(12);
 	const requestId = useRef(0);
 
 	const loadSummary = useCallback(async () => {
@@ -112,16 +117,21 @@ export default function WorkspaceTaskDashboard({
 		let sessionExpired = false;
 
 		try {
-			const query = selectedProjectId
-				? `?${new URLSearchParams({ projectId: selectedProjectId })}`
-				: "";
+			const projectParameters = new URLSearchParams();
+			if (selectedProjectId) {
+				projectParameters.set("projectId", selectedProjectId);
+			}
+			const projectQuery = projectParameters.toString();
+			const analyticsQuery = projectQuery ? `?${projectQuery}` : "";
+			const activityParameters = new URLSearchParams(projectParameters);
+			activityParameters.set("months", String(activityMonths));
 			const [response, activityResponse] = await Promise.all([
 				fetch(
-					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks${query}`,
+					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks${analyticsQuery}`,
 					{ credentials: "include", cache: "no-store" },
 				),
 				fetch(
-					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks/activity${query}`,
+					`${API_BASE_URL}/workspaces/${workspaceId}/analytics/tasks/activity?${activityParameters.toString()}`,
 					{ credentials: "include", cache: "no-store" },
 				),
 			]);
@@ -141,7 +151,10 @@ export default function WorkspaceTaskDashboard({
 				response.json(),
 				activityResponse.json(),
 			]);
-			if (!isAnalyticsSummary(payload) || !isActivitySeries(activityPayload)) {
+			if (
+				!isAnalyticsSummary(payload) ||
+				!isActivitySeries(activityPayload, activityMonths)
+			) {
 				throw new Error("Analytics response was invalid.");
 			}
 
@@ -154,7 +167,7 @@ export default function WorkspaceTaskDashboard({
 				setStatus("error");
 			}
 		}
-	}, [onSessionExpired, selectedProjectId, workspaceId]);
+	}, [activityMonths, onSessionExpired, selectedProjectId, workspaceId]);
 
 	useEffect(() => {
 		if (isOpen) void loadSummary();
@@ -197,6 +210,30 @@ export default function WorkspaceTaskDashboard({
 								{project.name}
 							</option>
 						))}
+					</select>
+				</div>
+				<div>
+					<label
+						className="mb-2 block text-sm font-medium"
+						htmlFor="workspace-analytics-months"
+					>
+						Activity range
+					</label>
+					<select
+						className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 disabled:opacity-60 sm:max-w-sm"
+						disabled={status === "loading"}
+						id="workspace-analytics-months"
+						onChange={(event) => {
+							const value = Number(event.target.value);
+							if (value === 3 || value === 6 || value === 12) {
+								setActivityMonths(value);
+							}
+						}}
+						value={activityMonths}
+					>
+						<option value={3}>3 months</option>
+						<option value={6}>6 months</option>
+						<option value={12}>12 months</option>
 					</select>
 				</div>
 				{status === "loading" ? (
@@ -290,7 +327,7 @@ export default function WorkspaceTaskDashboard({
 							</div>
 							<table className="sr-only">
 								<caption>
-									Monthly task creation counts for the past 12 months
+									Monthly task creation counts for the selected range
 								</caption>
 								<thead>
 									<tr>
