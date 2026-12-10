@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "lint": "biome lint . --error-on-warnings",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test app/workspace-table-row-sorting.test.ts app/workspace-table-row-filtering.test.ts app/workspace-table-row-csv.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test app/workspace-table-row-sorting.test.ts app/workspace-table-row-filtering.test.ts app/workspace-table-row-csv.test.ts app/workspace-table-row-import.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "next build",
     "start": "next start"
