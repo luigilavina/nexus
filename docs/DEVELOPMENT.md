@@ -165,3 +165,7 @@ If a conflict occurs, a required check fails, or the remote changes unexpectedly
 Keep local credentials and private keys in the ignored `.secrets/` directory or outside the checkout. Git ignores `.pem`, `.key`, `.p12`, and `.pfx` files by default. Add a narrow, exact-path exception only when a verified public file or demonstrably safe fixture is needed. Preserve legitimate `.env.example` and `.env.*.example` files with placeholders only. Keep Playwright authentication files and generated test outputs local.
 
 Inspect file contents for secrets and private information before staging. `.gitignore` helps prevent accidental staging of untracked files. It does not protect previously tracked files or remove secrets from Git history.
+
+## Custom table row sorting
+
+Members can sort the selected table's rows by one typed column at a time. Text sorting ignores case, numbers and dates use their natural order, and booleans sort false before true. Missing values remain last in both directions, equal values keep their existing order, and clearing the sort restores the table's original row order. Sorting is temporary and does not change stored row data.

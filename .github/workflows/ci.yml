@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test web sorting
+        run: npm run test --workspace @nexus/web
+
       - name: Lint web
         run: npm run lint --workspace @nexus/web
 

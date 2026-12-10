@@ -7,17 +7,15 @@ import {
 	useRef,
 	useState,
 } from "react";
+import {
+	type ColumnType,
+	type RowSort,
+	type RowValue,
+	sortTableRows,
+	type TableColumn,
+	type TableRow,
+} from "./workspace-table-row-sorting";
 
-type ColumnType = "TEXT" | "NUMBER" | "DATE" | "BOOLEAN";
-type TableColumn = { id: string; name: string; type: ColumnType };
-type RowValue = string | number | boolean;
-type TableRow = {
-	id: string;
-	tableId: string;
-	values: Record<string, RowValue>;
-	createdAt: string;
-	updatedAt: string;
-};
 type LoadStatus = "loading" | "ready" | "error";
 
 type Props = {
@@ -101,6 +99,7 @@ export default function WorkspaceTableRows({
 		Record<string, string | boolean>
 	>({});
 	const [editingRowId, setEditingRowId] = useState<string | null>(null);
+	const [rowSort, setRowSort] = useState<RowSort | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
@@ -143,12 +142,27 @@ export default function WorkspaceTableRows({
 		setRows([]);
 		setInputValues({});
 		setEditingRowId(null);
+		setRowSort(null);
 		setFeedback(null);
 		void loadRows();
 		return () => {
 			requestId.current += 1;
 		};
 	}, [loadRows]);
+
+	const displayedRows = sortTableRows(rows, columns, rowSort);
+
+	function toggleSort(columnId: string) {
+		setRowSort((current) =>
+			current?.columnId === columnId
+				? {
+						columnId,
+						direction:
+							current.direction === "ascending" ? "descending" : "ascending",
+					}
+				: { columnId, direction: "ascending" },
+		);
+	}
 
 	async function saveRow(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -342,6 +356,7 @@ export default function WorkspaceTableRows({
 			}
 
 			setRows((current) => current.filter((row) => row.id !== rowId));
+			if (rows.length === 1) setRowSort(null);
 			if (editingRowId === rowId) cancelEdit();
 			setFeedback({ kind: "success", message: "Row deleted." });
 		} catch {
@@ -393,27 +408,61 @@ export default function WorkspaceTableRows({
 				</p>
 			) : (
 				<div className="mt-3 overflow-x-auto rounded-lg border border-slate-700">
+					{rowSort ? (
+						<div className="flex items-center justify-between gap-3 border-b border-slate-700 px-3 py-2">
+							<p aria-live="polite" className="sr-only">
+								Sorted by{" "}
+								{columns.find((column) => column.id === rowSort.columnId)?.name}{" "}
+								{rowSort.direction}.
+							</p>
+							<button
+								className="rounded-lg border border-slate-600 px-3 py-1 text-sm"
+								onClick={() => setRowSort(null)}
+								type="button"
+							>
+								Clear sorting
+							</button>
+						</div>
+					) : null}
 					<table className="min-w-full text-left text-sm">
 						<caption className="sr-only">Rows in the selected table</caption>
 						<thead className="bg-slate-800 text-slate-200">
 							<tr>
-								{columns.map((column) => (
-									<th
-										className="px-3 py-2 font-medium"
-										key={column.id}
-										scope="col"
-									>
-										{column.name}{" "}
-										<span className="text-xs">({column.type})</span>
-									</th>
-								))}
+								{columns.map((column) => {
+									const isSorted = rowSort?.columnId === column.id;
+									return (
+										<th
+											aria-sort={isSorted ? rowSort.direction : "none"}
+											className="px-3 py-2 font-medium"
+											key={column.id}
+											scope="col"
+										>
+											<button
+												aria-label={`Sort by ${column.name}${isSorted ? `, ${rowSort.direction}` : ""}`}
+												className="inline-flex items-center gap-1 text-left"
+												onClick={() => toggleSort(column.id)}
+												type="button"
+											>
+												{column.name}{" "}
+												<span className="text-xs">({column.type})</span>
+												<span aria-hidden="true">
+													{isSorted
+														? rowSort.direction === "ascending"
+															? "↑"
+															: "↓"
+														: "↕"}
+												</span>
+											</button>
+										</th>
+									);
+								})}
 								<th className="px-3 py-2 font-medium" scope="col">
 									Actions
 								</th>
 							</tr>
 						</thead>
 						<tbody className="divide-y divide-slate-700">
-							{rows.map((row, rowIndex) => (
+							{displayedRows.map((row, rowIndex) => (
 								<tr key={row.id}>
 									{columns.map((column) => (
 										<td className="px-3 py-2" key={column.id}>
