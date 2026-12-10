@@ -323,6 +323,103 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(nonMemberRead.status, 404);
 
+  const unauthenticatedProjectList = await request(
+    `/workspaces/${workspace.id}/projects`,
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedProjectList.status, 401);
+
+  const unauthenticatedProjectCreate = await request(
+    `/workspaces/${workspace.id}/projects`,
+    {
+      method: "POST",
+      body: { name: "Private project" },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedProjectCreate.status, 401);
+
+  const projectResponse = await request(
+    `/workspaces/${workspace.id}/projects`,
+    {
+      method: "POST",
+      body: { name: "  First project  " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(projectResponse.status, 201);
+  const project = await projectResponse.json();
+  assert.equal(project.name, "First project");
+  assert.equal(project.workspaceId, workspace.id);
+
+  const invalidProject = await request(
+    `/workspaces/${workspace.id}/projects`,
+    {
+      method: "POST",
+      body: { name: "   " },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(invalidProject.status, 400);
+
+  const ownerProjectsResponse = await request(
+    `/workspaces/${workspace.id}/projects`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(ownerProjectsResponse.status, 200);
+  const ownerProjects = await ownerProjectsResponse.json();
+  assert.deepEqual(
+    ownerProjects.map(({ id, workspaceId, name }) => ({
+      id,
+      workspaceId,
+      name,
+    })),
+    [{ id: project.id, workspaceId: workspace.id, name: "First project" }],
+  );
+
+  const nonMemberProjectList = await request(
+    `/workspaces/${workspace.id}/projects`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(nonMemberProjectList.status, 404);
+
+  const nonMemberProjectCreate = await request(
+    `/workspaces/${workspace.id}/projects`,
+    {
+      method: "POST",
+      body: { name: "Unauthorized project" },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(nonMemberProjectCreate.status, 404);
+
+  const otherWorkspaceResponse = await request("/workspaces", {
+    method: "POST",
+    body: { name: "Other private workspace" },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(otherWorkspaceResponse.status, 201);
+  const otherWorkspace = await otherWorkspaceResponse.json();
+  const otherProjectResponse = await request(
+    `/workspaces/${otherWorkspace.id}/projects`,
+    {
+      method: "POST",
+      body: { name: "Other user's project" },
+      cookie: otherCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(otherProjectResponse.status, 201);
+  const ownerReadOtherWorkspace = await request(
+    `/workspaces/${otherWorkspace.id}/projects`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(ownerReadOtherWorkspace.status, 404);
+
   const logout = await request("/auth/logout", {
     method: "POST",
     cookie: ownerCookie,
