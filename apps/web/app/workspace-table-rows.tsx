@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { csvFilename, serializeRowsToCsv } from "./workspace-table-row-csv";
 import {
 	filterTableRows,
 	filterTableRowsByTypedValue,
@@ -111,6 +112,7 @@ export default function WorkspaceTableRows({
 	const [activeTypedFilter, setActiveTypedFilter] =
 		useState<TypedRowFilter | null>(null);
 	const [filterFeedback, setFilterFeedback] = useState<string | null>(null);
+	const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<{
@@ -159,6 +161,7 @@ export default function WorkspaceTableRows({
 		setTypedFilterInput("");
 		setActiveTypedFilter(null);
 		setFilterFeedback(null);
+		setExportFeedback(null);
 		setFeedback(null);
 		void loadRows();
 		return () => {
@@ -225,6 +228,25 @@ export default function WorkspaceTableRows({
 		setActiveTypedFilter(null);
 		setTypedFilterInput("");
 		setFilterFeedback(null);
+	}
+
+	function downloadCsv() {
+		try {
+			const csv = serializeRowsToCsv(columns, displayedRows);
+			const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+			const downloadUrl = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = downloadUrl;
+			link.download = csvFilename(tableId);
+			link.hidden = true;
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+			setExportFeedback("CSV download started.");
+		} catch {
+			setExportFeedback("Nexus could not prepare the CSV download.");
+		}
 	}
 
 	async function saveRow(event: FormEvent<HTMLFormElement>) {
@@ -475,6 +497,21 @@ export default function WorkspaceTableRows({
 				</p>
 			) : (
 				<div className="mt-3 space-y-3">
+					<div className="flex justify-end">
+						<button
+							className="rounded-lg border border-slate-600 px-3 py-2 text-sm disabled:opacity-60"
+							disabled={displayedRows.length === 0}
+							onClick={downloadCsv}
+							type="button"
+						>
+							Export visible rows as CSV
+						</button>
+					</div>
+					{exportFeedback ? (
+						<p className="text-sm text-slate-300" role="status">
+							{exportFeedback}
+						</p>
+					) : null}
 					{columns.some((column) => column.type === "TEXT") ? (
 						<div className="flex flex-col gap-2 sm:flex-row sm:items-end">
 							<div className="flex min-w-0 flex-1 flex-col gap-1">

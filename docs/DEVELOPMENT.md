@@ -173,3 +173,5 @@ Members can sort the selected table's rows by one typed column at a time. Text s
 Members can also filter rows by a case-insensitive substring across text columns. Leading and trailing search whitespace is ignored. Filtering is client-side and temporary; clearing the query restores all rows while preserving the active sort.
 
 For number, date, and boolean columns, members can apply one exact-value filter at a time. This filter combines with text search and sorting; clearing it preserves both.
+
+Members can export the currently visible rows to UTF-8 CSV, including the active filters and sort order. The export uses column names as headers, empty cells for missing values, lowercase boolean values, CSV quoting for commas, quotes, and line breaks, and a safe table-ID-based filename. Formula-like text is prefixed with an apostrophe for spreadsheet safety; numeric values such as negative numbers remain numeric.
