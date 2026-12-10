@@ -13,6 +13,10 @@ import {
 	isFormulaColumn,
 	isFormulaErrorMap,
 } from "./workspace-table-formula-display.ts";
+import {
+	getFormulaReferenceColumns,
+	insertFormulaReference,
+} from "./workspace-table-formula-editor.ts";
 
 const columns: TableColumn[] = [
 	{ id: "text", name: "Text", type: "TEXT" },
@@ -150,4 +154,24 @@ test("displays only stable formula errors and validates their column IDs", () =>
 	assert.equal(hasValidFormulaErrors(undefined, [formulaColumn]), true);
 	assert.equal(hasValidFormulaErrors({}, [formulaColumn]), true);
 	assert.equal(hasValidFormulaErrors(null, [formulaColumn]), false);
+});
+
+test("formula reference picker excludes formulas and inserts at the selection", () => {
+	const formulaColumns: TableColumn[] = [
+		...columns,
+		{
+			id: "computed",
+			name: "Computed",
+			type: "NUMBER",
+			formula: "@number * 2",
+		},
+	];
+	assert.deepEqual(
+		getFormulaReferenceColumns(formulaColumns).map((column) => column.id),
+		["number"],
+	);
+	assert.deepEqual(insertFormulaReference("@number + 1", "@amount", 1, 7), {
+		formula: "@amount + 1",
+		caretPosition: 7,
+	});
 });

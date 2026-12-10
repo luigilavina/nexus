@@ -8,6 +8,10 @@ import {
 	useState,
 } from "react";
 import WorkspaceTableRows from "./workspace-table-rows";
+import {
+	getFormulaReferenceColumns,
+	insertFormulaReference,
+} from "./workspace-table-formula-editor.ts";
 
 type CustomTable = {
 	id: string;
@@ -95,6 +99,88 @@ function compareColumns(
 	);
 }
 
+type FormulaFieldProps = {
+	id: string;
+	value: string;
+	columns: CustomTableColumn[];
+	disabled: boolean;
+	onChange: (value: string) => void;
+};
+
+function FormulaField({
+	id,
+	value,
+	columns,
+	disabled,
+	onChange,
+}: FormulaFieldProps) {
+	const inputRef = useRef<HTMLTextAreaElement>(null);
+	const [referenceColumnId, setReferenceColumnId] = useState("");
+	const referenceColumns = getFormulaReferenceColumns(columns);
+
+	function insertReference(columnId: string) {
+		const column = referenceColumns.find(
+			({ id: candidateId }) => candidateId === columnId,
+		);
+		if (!column) return;
+
+		const selectionStart = inputRef.current?.selectionStart ?? value.length;
+		const selectionEnd = inputRef.current?.selectionEnd ?? value.length;
+		const insertion = insertFormulaReference(
+			value,
+			`@${column.id}`,
+			selectionStart,
+			selectionEnd,
+		);
+		onChange(insertion.formula);
+		setReferenceColumnId("");
+		requestAnimationFrame(() => {
+			inputRef.current?.setSelectionRange(
+				insertion.caretPosition,
+				insertion.caretPosition,
+			);
+		});
+	}
+
+	return (
+		<div className="space-y-2">
+			<label className="block text-sm font-medium" htmlFor={id}>
+				Formula expression
+			</label>
+			<select
+				aria-label="Insert numeric column reference"
+				className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+				disabled={disabled || referenceColumns.length === 0}
+				onChange={(event) => insertReference(event.target.value)}
+				value={referenceColumnId}
+			>
+				<option value="">Insert numeric column reference</option>
+				{referenceColumns.map((column) => (
+					<option key={column.id} value={column.id}>
+						{column.name}
+					</option>
+				))}
+			</select>
+			<textarea
+				className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm"
+				disabled={disabled}
+				id={id}
+				maxLength={256}
+				minLength={1}
+				onChange={(event) => onChange(event.target.value)}
+				placeholder="@column-id * 2 + 1"
+				ref={inputRef}
+				required
+				value={value}
+			/>
+			<p className="text-xs text-slate-400">
+				Use numeric references, finite numbers, parentheses, and +, -, *, or /.
+				The API validates the expression before saving.
+			</p>
+		</div>
+	);
+}
+
 export default function WorkspaceCustomTables({
 	workspaceId,
 	onSessionExpired,
@@ -106,6 +192,12 @@ export default function WorkspaceCustomTables({
 	const [columnsStatus, setColumnsStatus] = useState<LoadStatus>("idle");
 	const [columnName, setColumnName] = useState("");
 	const [columnType, setColumnType] = useState<ColumnType>("TEXT");
+	const [columnMode, setColumnMode] = useState<"input" | "formula">("input");
+	const [columnFormula, setColumnFormula] = useState("");
+	const [editingFormulaColumnId, setEditingFormulaColumnId] = useState<
+		string | null
+	>(null);
+	const [formulaDraft, setFormulaDraft] = useState("");
 	const [columnSubmitting, setColumnSubmitting] = useState(false);
 	const [columnFeedback, setColumnFeedback] = useState<Feedback | null>(null);
 	const [name, setName] = useState("");
@@ -197,6 +289,10 @@ export default function WorkspaceCustomTables({
 	useEffect(() => {
 		setColumns([]);
 		setColumnName("");
+		setColumnMode("input");
+		setColumnFormula("");
+		setEditingFormulaColumnId(null);
+		setFormulaDraft("");
 		setColumnFeedback(null);
 		void loadColumns();
 	}, [loadColumns]);
@@ -283,15 +379,19 @@ export default function WorkspaceCustomTables({
 	async function createColumn(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const trimmedName = columnName.trim();
+		const formula = columnMode === "formula" ? columnFormula.trim() : null;
 		if (
 			trimmedName.length < 1 ||
 			trimmedName.length > 100 ||
-			!columnTypes.some(({ value }) => value === columnType)
+			!columnTypes.some(({ value }) => value === columnType) ||
+			(columnMode === "formula" && (columnType !== "NUMBER" || formula === ""))
 		) {
 			setColumnFeedback({
 				kind: "error",
 				message:
-					"Enter a column name from 1 to 100 characters and a supported type.",
+					columnMode === "formula" && formula === ""
+						? "Enter a formula expression."
+						: "Enter a column name from 1 to 100 characters and a supported type.",
 			});
 			return;
 		}
@@ -305,7 +405,11 @@ export default function WorkspaceCustomTables({
 					method: "POST",
 					credentials: "include",
 					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ name: trimmedName, type: columnType }),
+					body: JSON.stringify({
+						name: trimmedName,
+						type: columnType,
+						formula,
+					}),
 				},
 			);
 
@@ -316,7 +420,10 @@ export default function WorkspaceCustomTables({
 			if (response.status === 400) {
 				setColumnFeedback({
 					kind: "error",
-					message: "Check the column name and type, then try again.",
+					message:
+						columnMode === "formula"
+							? "Check the formula syntax and numeric input references, then try again."
+							: "Check the column name and type, then try again.",
 				});
 				return;
 			}
@@ -328,40 +435,152 @@ export default function WorkspaceCustomTables({
 				return;
 			}
 			if (!response.ok) {
+				await loadColumns();
 				setColumnFeedback({
 					kind: "error",
 					message:
 						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
 				});
-				await loadColumns();
 				return;
 			}
 
 			const payload: unknown = await response.json();
-			if (!isTableColumn(payload, selectedTableId)) {
+			if (
+				!isTableColumn(payload, selectedTableId) ||
+				payload.formula !== formula
+			) {
+				await loadColumns();
 				setColumnFeedback({
 					kind: "error",
 					message:
 						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
 				});
-				await loadColumns();
 				return;
 			}
 
 			setColumns((current) => [...current, payload].sort(compareColumns));
 			setColumnsStatus("ready");
 			setColumnName("");
+			setColumnFormula("");
+			setColumnMode("input");
 			setColumnFeedback({ kind: "success", message: "Column created." });
 		} catch {
+			await loadColumns();
 			setColumnFeedback({
 				kind: "error",
 				message:
 					"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
 			});
-			await loadColumns();
 		} finally {
 			setColumnSubmitting(false);
 		}
+	}
+
+	function startFormulaEdit(column: CustomTableColumn) {
+		if (!column.formula) return;
+		setEditingFormulaColumnId(column.id);
+		setFormulaDraft(column.formula);
+		setColumnFeedback(null);
+	}
+
+	function cancelFormulaEdit() {
+		setEditingFormulaColumnId(null);
+		setFormulaDraft("");
+		setColumnFeedback(null);
+	}
+
+	async function updateFormula(columnId: string, formula: string | null) {
+		setColumnSubmitting(true);
+		setColumnFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${selectedTableId}/columns/${columnId}`,
+				{
+					method: "PATCH",
+					credentials: "include",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ formula }),
+				},
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status === 400) {
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"Check the formula syntax and numeric input references, then try again.",
+				});
+				return;
+			}
+			if (response.status === 404) {
+				await loadColumns();
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"This formula column is no longer available in this workspace.",
+				});
+				return;
+			}
+			if (!response.ok) {
+				await loadColumns();
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+				});
+				return;
+			}
+
+			const payload: unknown = await response.json();
+			if (
+				!isTableColumn(payload, selectedTableId) ||
+				payload.id !== columnId ||
+				payload.formula !== formula
+			) {
+				await loadColumns();
+				setColumnFeedback({
+					kind: "error",
+					message:
+						"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+				});
+				return;
+			}
+
+			setColumns((current) =>
+				current.map((column) => (column.id === columnId ? payload : column)),
+			);
+			setEditingFormulaColumnId(null);
+			setFormulaDraft("");
+			setColumnFeedback({
+				kind: "success",
+				message: formula === null ? "Formula cleared." : "Formula saved.",
+			});
+		} catch {
+			await loadColumns();
+			setColumnFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+			});
+		} finally {
+			setColumnSubmitting(false);
+		}
+	}
+
+	async function saveFormula(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!editingFormulaColumnId) return;
+		const formula = formulaDraft.trim();
+		if (!formula) {
+			setColumnFeedback({
+				kind: "error",
+				message: "Enter a formula or use Clear formula to remove it.",
+			});
+			return;
+		}
+		await updateFormula(editingFormulaColumnId, formula);
 	}
 
 	return (
@@ -497,15 +716,69 @@ export default function WorkspaceCustomTables({
 						<ul aria-label="Table columns" className="mt-3 space-y-2">
 							{columns.map((column) => (
 								<li
-									className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 px-4 py-3 text-sm"
+									className="space-y-3 rounded-lg border border-slate-700 px-4 py-3 text-sm"
 									key={column.id}
 								>
-									<span>{column.name}</span>
-									<span className="text-slate-300">
-										{column.formula
-											? `${column.type} · Formula · read-only`
-											: column.type}
-									</span>
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="space-x-2">
+											<span>{column.name}</span>
+											<span className="text-slate-300">
+												{column.formula
+													? `${column.type} · Formula · read-only`
+													: column.type}
+											</span>
+										</div>
+										{column.formula ? (
+											<div className="flex flex-wrap gap-2">
+												<button
+													className="rounded-lg border border-slate-600 px-3 py-1 disabled:opacity-60"
+													disabled={columnSubmitting}
+													onClick={() => startFormulaEdit(column)}
+													type="button"
+												>
+													Edit formula
+												</button>
+												<button
+													className="rounded-lg border border-slate-600 px-3 py-1 disabled:opacity-60"
+													disabled={columnSubmitting}
+													onClick={() => void updateFormula(column.id, null)}
+													type="button"
+												>
+													Clear formula
+												</button>
+											</div>
+										) : null}
+									</div>
+									{editingFormulaColumnId === column.id ? (
+										<form className="space-y-3" onSubmit={saveFormula}>
+											<FormulaField
+												columns={columns}
+												disabled={columnSubmitting}
+												id={`formula-${column.id}`}
+												onChange={setFormulaDraft}
+												value={formulaDraft}
+											/>
+											<div className="flex flex-wrap gap-2">
+												<button
+													className="rounded-lg bg-emerald-400 px-3 py-2 font-semibold text-slate-950 disabled:opacity-60"
+													disabled={columnSubmitting}
+													type="submit"
+												>
+													{columnSubmitting
+														? "Saving formula…"
+														: "Save formula"}
+												</button>
+												<button
+													className="rounded-lg border border-slate-600 px-3 py-2 disabled:opacity-60"
+													disabled={columnSubmitting}
+													onClick={cancelFormulaEdit}
+													type="button"
+												>
+													Cancel
+												</button>
+											</div>
+										</form>
+									) : null}
 								</li>
 							))}
 						</ul>
@@ -513,6 +786,28 @@ export default function WorkspaceCustomTables({
 
 					<form className="mt-4 space-y-3" onSubmit={createColumn}>
 						<div className="grid gap-3 sm:grid-cols-2">
+							<div>
+								<label
+									className="sr-only"
+									htmlFor="workspace-table-column-mode"
+								>
+									Column mode
+								</label>
+								<select
+									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm"
+									disabled={columnsStatus === "loading" || columnSubmitting}
+									id="workspace-table-column-mode"
+									onChange={(event) => {
+										const nextMode = event.target.value as "input" | "formula";
+										setColumnMode(nextMode);
+										if (nextMode === "formula") setColumnType("NUMBER");
+									}}
+									value={columnMode}
+								>
+									<option value="input">Input column</option>
+									<option value="formula">Formula column</option>
+								</select>
+							</div>
 							<div>
 								<label
 									className="sr-only"
@@ -541,7 +836,11 @@ export default function WorkspaceCustomTables({
 								</label>
 								<select
 									className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
-									disabled={columnsStatus === "loading" || columnSubmitting}
+									disabled={
+										columnsStatus === "loading" ||
+										columnSubmitting ||
+										columnMode === "formula"
+									}
 									id="workspace-table-column-type"
 									onChange={(event) =>
 										setColumnType(event.target.value as ColumnType)
@@ -556,6 +855,15 @@ export default function WorkspaceCustomTables({
 								</select>
 							</div>
 						</div>
+						{columnMode === "formula" ? (
+							<FormulaField
+								columns={columns}
+								disabled={columnsStatus === "loading" || columnSubmitting}
+								id="workspace-table-column-formula"
+								onChange={setColumnFormula}
+								value={columnFormula}
+							/>
+						) : null}
 						{columnFeedback ? (
 							<p
 								className={
