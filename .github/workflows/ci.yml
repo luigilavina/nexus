@@ -68,6 +68,9 @@ jobs:
       - name: Build API
         run: npm run build --workspace @nexus/api
 
+      - name: Test API formula evaluator
+        run: npm run test:unit --workspace @nexus/api
+
       - name: Apply database migrations
         run: npm run prisma:migrate --workspace @nexus/api
 
