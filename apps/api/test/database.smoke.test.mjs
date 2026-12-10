@@ -289,6 +289,20 @@ test("registration, authentication, and private workspace authorization are enfo
     { body: { values: {} }, origin: "http://localhost:3000" },
   );
   assert.equal(unauthenticatedRowCreate.status, 401);
+  const unauthenticatedRowUpdate = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/rows/00000000-0000-4000-8000-000000000003",
+    {
+      method: "PATCH",
+      body: { values: {} },
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(unauthenticatedRowUpdate.status, 401);
+  const unauthenticatedRowDelete = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/tables/00000000-0000-4000-8000-000000000002/rows/00000000-0000-4000-8000-000000000003",
+    { method: "DELETE", origin: "http://localhost:3000" },
+  );
+  assert.equal(unauthenticatedRowDelete.status, 401);
 
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
@@ -542,6 +556,93 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(mismatchedWorkspaceRows.status, 404);
 
+  const invalidRowUpdateType = await request(
+    `${tableRowsPath}/${firstRow.id}`,
+    {
+      method: "PATCH",
+      body: { values: { [numberColumn.id]: "not a number" } },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(invalidRowUpdateType.status, 400);
+  const extraRowUpdateField = await request(`${tableRowsPath}/${firstRow.id}`, {
+    method: "PATCH",
+    body: { values: {}, replace: false },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(extraRowUpdateField.status, 400);
+
+  const updatedValues = {
+    [textColumn.id]: "Updated item",
+    [booleanColumn.id]: false,
+  };
+  const updateRowResponse = await request(`${tableRowsPath}/${firstRow.id}`, {
+    method: "PATCH",
+    body: { values: updatedValues },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(updateRowResponse.status, 200);
+  const updatedRow = await updateRowResponse.json();
+  assert.deepEqual(updatedRow.values, updatedValues);
+  assert.equal(updatedRow.id, firstRow.id);
+  assert.equal(updatedRow.tableId, createdTable.id);
+  assert.deepEqual(
+    await prisma.tableRow.findUnique({ where: { id: firstRow.id } }),
+    {
+      id: firstRow.id,
+      tableId: createdTable.id,
+      values: updatedValues,
+      createdAt: new Date(updatedRow.createdAt),
+      updatedAt: new Date(updatedRow.updatedAt),
+    },
+  );
+
+  const mismatchedTableRowUpdate = await request(
+    `${workspaceTablesPath}/${secondTable.id}/rows/${firstRow.id}`,
+    {
+      method: "PATCH",
+      body: { values: {} },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(mismatchedTableRowUpdate.status, 404);
+  const mismatchedTableRowDelete = await request(
+    `${workspaceTablesPath}/${secondTable.id}/rows/${firstRow.id}`,
+    {
+      method: "DELETE",
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(mismatchedTableRowDelete.status, 404);
+
+  const deleteRowResponse = await request(`${tableRowsPath}/${emptyRow.id}`, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(deleteRowResponse.status, 204);
+  assert.equal(
+    await prisma.tableRow.findUnique({ where: { id: emptyRow.id } }),
+    null,
+  );
+  const rowsAfterDelete = await request(tableRowsPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(rowsAfterDelete.status, 200);
+  assert.deepEqual(await rowsAfterDelete.json(), [updatedRow]);
+  const repeatedRowDelete = await request(`${tableRowsPath}/${emptyRow.id}`, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(repeatedRowDelete.status, 404);
+
   const unauthenticatedRead = await request(`/workspaces/${workspace.id}`, {
     method: "GET",
   });
@@ -663,6 +764,19 @@ test("registration, authentication, and private workspace authorization are enfo
     origin: "http://localhost:3000",
   });
   assert.equal(nonMemberRowCreate.status, 404);
+  const nonMemberRowUpdate = await request(`${tableRowsPath}/${firstRow.id}`, {
+    method: "PATCH",
+    body: { values: {} },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberRowUpdate.status, 404);
+  const nonMemberRowDelete = await request(`${tableRowsPath}/${firstRow.id}`, {
+    method: "DELETE",
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberRowDelete.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
