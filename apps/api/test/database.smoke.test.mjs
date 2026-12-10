@@ -1850,6 +1850,7 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(otherTaskResponse.status, 201);
+  const otherTask = await otherTaskResponse.json();
   const foreignProjectTaskAnalytics = await request(
     `/workspaces/${workspace.id}/analytics/tasks?projectId=${otherProject.id}`,
     { method: "GET", cookie: ownerCookie },
@@ -2055,6 +2056,246 @@ test("registration, authentication, and private workspace authorization are enfo
     null,
   );
 
+  const agentProposalTasks = await Promise.all(
+    Array.from({ length: 4 }, (_, index) =>
+      prisma.task.create({
+        data: {
+          projectId: siblingProject.id,
+          title: `Agent proposal fixture ${index + 1}`,
+        },
+      }),
+    ),
+  );
+  const agentRunsPath = `/workspaces/${workspace.id}/agent-runs`;
+  const agentActions = [
+    {
+      actionType: "TASK_STATUS_UPDATE",
+      taskId: agentProposalTasks[0].id,
+      status: "IN_PROGRESS",
+    },
+    {
+      actionType: "TASK_PRIORITY_UPDATE",
+      taskId: agentProposalTasks[1].id,
+      priority: "HIGH",
+    },
+    {
+      actionType: "TASK_DUE_DATE_SET",
+      taskId: agentProposalTasks[2].id,
+      dueDate: "2027-02-28",
+    },
+    {
+      actionType: "TASK_DUE_DATE_CLEAR",
+      taskId: agentProposalTasks[3].id,
+    },
+  ];
+  const unauthenticatedAgentProposal = await request(agentRunsPath, {
+    body: { actions: agentActions },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedAgentProposal.status, 401);
+  const unauthenticatedAgentProposalRead = await request(
+    `${agentRunsPath}/00000000-0000-4000-8000-000000000099`,
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedAgentProposalRead.status, 401);
+
+  const agentRunCountBeforeInvalidRequests = await prisma.agentRun.count({
+    where: { workspaceId: workspace.id },
+  });
+  const agentEventCountBeforeInvalidRequests =
+    await prisma.agentAuditEvent.count({
+      where: { workspaceId: workspace.id },
+    });
+  const wrongOriginAgentProposal = await request(agentRunsPath, {
+    body: { actions: agentActions },
+    cookie: ownerCookie,
+    origin: "https://untrusted.example",
+  });
+  assert.equal(wrongOriginAgentProposal.status, 403);
+  const emptyAgentProposal = await request(agentRunsPath, {
+    body: { actions: [] },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(emptyAgentProposal.status, 400);
+  const unexpectedAgentProposalField = await request(agentRunsPath, {
+    body: {
+      actions: agentActions,
+      initiatorUserId: "00000000-0000-4000-8000-000000000002",
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unexpectedAgentProposalField.status, 400);
+  const unexpectedAgentActionField = await request(agentRunsPath, {
+    body: {
+      actions: [{ ...agentActions[0], reason: "Unrestricted proposal text." }],
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unexpectedAgentActionField.status, 400);
+  const oversizedAgentProposal = await request(agentRunsPath, {
+    body: { actions: Array.from({ length: 21 }, () => agentActions[0]) },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(oversizedAgentProposal.status, 400);
+  const invalidAgentProposalDate = await request(agentRunsPath, {
+    body: {
+      actions: [
+        {
+          actionType: "TASK_DUE_DATE_SET",
+          taskId: agentProposalTasks[0].id,
+          dueDate: "2027-02-29",
+        },
+      ],
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidAgentProposalDate.status, 400);
+  const foreignTaskAgentProposal = await request(agentRunsPath, {
+    body: {
+      actions: [
+        {
+          actionType: "TASK_STATUS_UPDATE",
+          taskId: otherTask.id,
+          status: "DONE",
+        },
+      ],
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(foreignTaskAgentProposal.status, 404);
+  const nonMemberAgentProposal = await request(agentRunsPath, {
+    body: { actions: agentActions },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberAgentProposal.status, 404);
+  assert.equal(
+    await prisma.agentRun.count({ where: { workspaceId: workspace.id } }),
+    agentRunCountBeforeInvalidRequests,
+  );
+  assert.equal(
+    await prisma.agentAuditEvent.count({
+      where: { workspaceId: workspace.id },
+    }),
+    agentEventCountBeforeInvalidRequests,
+  );
+
+  const proposalCreatedAt = Date.now();
+  const agentProposalResponse = await request(agentRunsPath, {
+    body: { actions: agentActions },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(agentProposalResponse.status, 201);
+  const agentProposal = await agentProposalResponse.json();
+  assert.deepEqual(Object.keys(agentProposal).sort(), [
+    "actions",
+    "createdAt",
+    "expiresAt",
+    "id",
+    "proposalVersion",
+    "state",
+    "workspaceId",
+  ]);
+  assert.equal(agentProposal.workspaceId, workspace.id);
+  assert.equal(agentProposal.state, "PENDING_APPROVAL");
+  assert.equal(agentProposal.proposalVersion, 1);
+  assert.equal(
+    new Date(agentProposal.expiresAt).getTime() -
+      new Date(agentProposal.createdAt).getTime(),
+    15 * 60 * 1000,
+  );
+  assert.ok(new Date(agentProposal.createdAt).getTime() >= proposalCreatedAt);
+  assert.deepEqual(agentProposal.actions, [
+    {
+      position: 0,
+      actionType: "TASK_STATUS_UPDATE",
+      taskId: agentProposalTasks[0].id,
+      status: "IN_PROGRESS",
+    },
+    {
+      position: 1,
+      actionType: "TASK_PRIORITY_UPDATE",
+      taskId: agentProposalTasks[1].id,
+      priority: "HIGH",
+    },
+    {
+      position: 2,
+      actionType: "TASK_DUE_DATE_SET",
+      taskId: agentProposalTasks[2].id,
+      dueDate: "2027-02-28",
+    },
+    {
+      position: 3,
+      actionType: "TASK_DUE_DATE_CLEAR",
+      taskId: agentProposalTasks[3].id,
+    },
+  ]);
+  assert.equal(
+    JSON.stringify(agentProposal).includes("Agent proposal fixture"),
+    false,
+  );
+
+  const storedAgentProposal = await prisma.agentRun.findUnique({
+    where: { id: agentProposal.id },
+    include: { actions: { orderBy: { position: "asc" } }, auditEvents: true },
+  });
+  assert.ok(storedAgentProposal);
+  assert.equal(storedAgentProposal.initiatorUserId, responseUser.id);
+  assert.equal(storedAgentProposal.actions.length, agentActions.length);
+  assert.equal(storedAgentProposal.auditEvents.length, 1);
+  assert.equal(storedAgentProposal.auditEvents[0].actorUserId, responseUser.id);
+  assert.equal(storedAgentProposal.auditEvents[0].actorType, "USER");
+  assert.equal(
+    storedAgentProposal.auditEvents[0].eventType,
+    "PROPOSAL_CREATED",
+  );
+  assert.equal(storedAgentProposal.auditEvents[0].outcomeCode, "ACCEPTED");
+
+  const proposalReadPath = `${agentRunsPath}/${agentProposal.id}`;
+  const memberRead = await request(proposalReadPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(memberRead.status, 200);
+  assert.deepEqual(await memberRead.json(), agentProposal);
+  const repeatedMemberRead = await request(proposalReadPath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(repeatedMemberRead.status, 200);
+  assert.equal(
+    (await repeatedMemberRead.json()).expiresAt,
+    agentProposal.expiresAt,
+  );
+
+  const nonMemberProposalRead = await request(proposalReadPath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberProposalRead.status, 404);
+  const wrongWorkspaceProposalRead = await request(
+    `/workspaces/${otherWorkspace.id}/agent-runs/${agentProposal.id}`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(wrongWorkspaceProposalRead.status, 404);
+  const unknownAgentProposalRead = await request(
+    `${agentRunsPath}/00000000-0000-4000-8000-000000000099`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(unknownAgentProposalRead.status, 404);
+
+  await prisma.agentRun.delete({ where: { id: agentProposal.id } });
+  await prisma.task.deleteMany({
+    where: { id: { in: agentProposalTasks.map(({ id }) => id) } },
+  });
+
   const agentOwner = await prisma.user.create({
     data: {
       email: `agent-owner-${randomUUID()}@example.com`,
@@ -2180,9 +2421,14 @@ test("registration, authentication, and private workspace authorization are enfo
   );
 
   await prisma.user.delete({ where: { id: agentOwner.id } });
-  assert.equal(await prisma.agentRun.findUnique({ where: { id: agentRun.id } }), null);
   assert.equal(
-    await prisma.agentRunAction.findUnique({ where: { id: agentRun.actions[0].id } }),
+    await prisma.agentRun.findUnique({ where: { id: agentRun.id } }),
+    null,
+  );
+  assert.equal(
+    await prisma.agentRunAction.findUnique({
+      where: { id: agentRun.actions[0].id },
+    }),
     null,
   );
   assert.equal(
