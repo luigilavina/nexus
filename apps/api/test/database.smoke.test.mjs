@@ -243,6 +243,12 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(unauthenticatedWorkspaceList.status, 401);
 
+  const unauthenticatedTaskAnalytics = await request(
+    "/workspaces/00000000-0000-4000-8000-000000000001/analytics/tasks",
+    { method: "GET" },
+  );
+  assert.equal(unauthenticatedTaskAnalytics.status, 401);
+
   const unauthenticatedCreate = await request("/workspaces", {
     method: "POST",
     body: { name: "Private integration workspace" },
@@ -340,6 +346,11 @@ test("registration, authentication, and private workspace authorization are enfo
     cookie: otherCookie,
   });
   assert.equal(nonMemberRead.status, 404);
+  const nonMemberTaskAnalytics = await request(
+    `/workspaces/${workspace.id}/analytics/tasks`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(nonMemberTaskAnalytics.status, 404);
 
   const workspaceEventsPath = `/workspaces/${workspace.id}/events`;
   const unauthenticatedEvents = await request(workspaceEventsPath, {
@@ -663,6 +674,56 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(siblingProjectResponse.status, 201);
   const siblingProject = await siblingProjectResponse.json();
+
+  const dateAtUtcOffset = (offsetDays) => {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + offsetDays);
+    return date.toISOString().slice(0, 10);
+  };
+  const siblingTasksPath = `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks`;
+  const dueTodayTaskResponse = await request(siblingTasksPath, {
+    body: { title: "Due today", dueDate: dateAtUtcOffset(0) },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(dueTodayTaskResponse.status, 201);
+  const dueTodayTask = await dueTodayTaskResponse.json();
+  const dueTodayTaskUpdate = await request(
+    `${siblingTasksPath}/${dueTodayTask.id}`,
+    {
+      method: "PATCH",
+      body: { status: "IN_PROGRESS" },
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    },
+  );
+  assert.equal(dueTodayTaskUpdate.status, 200);
+
+  const overdueTaskResponse = await request(siblingTasksPath, {
+    body: { title: "Overdue task", dueDate: dateAtUtcOffset(-1) },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(overdueTaskResponse.status, 201);
+
+  const taskAnalyticsResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(taskAnalyticsResponse.status, 200);
+  const taskAnalytics = await taskAnalyticsResponse.json();
+  assert.deepEqual(Object.keys(taskAnalytics).sort(), [
+    "completionRate",
+    "countsByStatus",
+    "overdueTasks",
+    "totalTasks",
+  ]);
+  assert.deepEqual(taskAnalytics, {
+    totalTasks: 3,
+    countsByStatus: { TODO: 1, IN_PROGRESS: 1, DONE: 1 },
+    completionRate: 33.3,
+    overdueTasks: 1,
+  });
   const wrongProjectTaskRead = await request(
     `/workspaces/${workspace.id}/projects/${siblingProject.id}/tasks/${task.id}`,
     { method: "GET", cookie: ownerCookie },
@@ -855,6 +916,17 @@ test("registration, authentication, and private workspace authorization are enfo
     where: { id: otherWorkspace.id },
   });
   assert.ok(otherWorkspaceRecord);
+  const emptyTaskAnalyticsResponse = await request(
+    `/workspaces/${otherWorkspace.id}/analytics/tasks`,
+    { method: "GET", cookie: otherCookie },
+  );
+  assert.equal(emptyTaskAnalyticsResponse.status, 200);
+  assert.deepEqual(await emptyTaskAnalyticsResponse.json(), {
+    totalTasks: 0,
+    countsByStatus: { TODO: 0, IN_PROGRESS: 0, DONE: 0 },
+    completionRate: 0,
+    overdueTasks: 0,
+  });
   const ownerWorkspaceListAfterOtherCreation = await request("/workspaces", {
     method: "GET",
     cookie: ownerCookie,
@@ -899,6 +971,17 @@ test("registration, authentication, and private workspace authorization are enfo
     },
   );
   assert.equal(otherTaskResponse.status, 201);
+  const isolatedTaskAnalyticsResponse = await request(
+    `/workspaces/${workspace.id}/analytics/tasks`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.equal(isolatedTaskAnalyticsResponse.status, 200);
+  assert.deepEqual(await isolatedTaskAnalyticsResponse.json(), {
+    totalTasks: 4,
+    countsByStatus: { TODO: 2, IN_PROGRESS: 1, DONE: 1 },
+    completionRate: 25,
+    overdueTasks: 1,
+  });
   const ownerReadOtherWorkspace = await request(
     `/workspaces/${otherWorkspace.id}/projects`,
     { method: "GET", cookie: ownerCookie },

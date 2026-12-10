@@ -58,6 +58,69 @@ export class WorkspaceService {
     });
   }
 
+  async taskAnalytics(workspaceId: string, userId: string) {
+    if (!this.isUuid(workspaceId)) {
+      throw new NotFoundException("Workspace not found.");
+    }
+
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      const workspace = await transaction.workspace.findFirst({
+        where: {
+          id: workspaceId,
+          memberships: { some: { userId } },
+        },
+        select: { id: true },
+      });
+
+      if (!workspace) {
+        throw new NotFoundException("Workspace not found.");
+      }
+
+      const where = { project: { is: { workspaceId: workspace.id } } };
+      const [statusGroups, overdueTasks] = await Promise.all([
+        transaction.task.groupBy({
+          by: ["status"],
+          where,
+          _count: { _all: true },
+        }),
+        transaction.task.count({
+          where: {
+            ...where,
+            status: { not: "DONE" },
+            dueDate: { lt: todayUtc },
+          },
+        }),
+      ]);
+
+      const countsByStatus = {
+        TODO: 0,
+        IN_PROGRESS: 0,
+        DONE: 0,
+      };
+      for (const group of statusGroups) {
+        countsByStatus[group.status] = group._count._all;
+      }
+
+      const totalTasks = Object.values(countsByStatus).reduce(
+        (total, count) => total + count,
+        0,
+      );
+
+      return {
+        totalTasks,
+        countsByStatus,
+        completionRate:
+          totalTasks === 0
+            ? 0
+            : Number(((countsByStatus.DONE / totalTasks) * 100).toFixed(1)),
+        overdueTasks,
+      };
+    });
+  }
+
   private parseInput(input: unknown): WorkspaceInput {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
       throw new BadRequestException("Invalid workspace data.");
