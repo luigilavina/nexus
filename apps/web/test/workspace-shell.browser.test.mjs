@@ -355,7 +355,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			[webServer, chromeDriver],
 		);
 		await executeScript(sessionId, "window.localStorage.removeItem('nexus.theme')");
-		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`);
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`, {});
 		await waitFor(
 			async () =>
 				(await executeScript(
@@ -386,7 +386,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"the manually selected theme to be applied and saved",
 			[webServer, chromeDriver],
 		);
-		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`);
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`, {});
 		await waitFor(
 			async () =>
 				(await executeScript(
