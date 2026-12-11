@@ -1205,6 +1205,201 @@ test("registration, authentication, and private workspace authorization are enfo
     [earlierEvent.id],
   );
 
+  const workspaceFinancePath = `/workspaces/${workspace.id}/finance/transactions`;
+  const unauthenticatedFinanceList = await request(workspaceFinancePath, {
+    method: "GET",
+  });
+  assert.equal(unauthenticatedFinanceList.status, 401);
+  const unauthenticatedFinanceCreate = await request(workspaceFinancePath, {
+    body: {
+      type: "EXPENSE",
+      amountCents: 1250,
+      category: "Food",
+      transactionDate: "2026-12-12",
+    },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedFinanceCreate.status, 401);
+
+  const financeInput = {
+    type: "EXPENSE",
+    amountCents: 1250,
+    category: "  Food  ",
+    transactionDate: "2026-12-12",
+    description: "  Lunch  ",
+  };
+  for (const invalidInput of [
+    { ...financeInput, type: "TRANSFER" },
+    { ...financeInput, amountCents: 0 },
+    { ...financeInput, amountCents: 12.5 },
+    { ...financeInput, amountCents: 2_147_483_648 },
+    { ...financeInput, category: "   " },
+    { ...financeInput, category: "C".repeat(51) },
+    { ...financeInput, transactionDate: "2026-02-30" },
+    { ...financeInput, description: "D".repeat(501) },
+    { ...financeInput, userId: responseUser.id },
+  ]) {
+    const invalidFinanceTransaction = await request(workspaceFinancePath, {
+      body: invalidInput,
+      cookie: ownerCookie,
+      origin: "http://localhost:3000",
+    });
+    assert.equal(invalidFinanceTransaction.status, 400);
+  }
+
+  const expenseResponse = await request(workspaceFinancePath, {
+    body: financeInput,
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(expenseResponse.status, 201);
+  const expense = await expenseResponse.json();
+  assert.equal(expense.type, "EXPENSE");
+  assert.equal(expense.amountCents, 1250);
+  assert.equal(expense.category, "Food");
+  assert.equal(expense.transactionDate, "2026-12-12");
+  assert.equal(expense.description, "Lunch");
+  assert.equal(expense.workspaceId, workspace.id);
+
+  const incomeResponse = await request(workspaceFinancePath, {
+    body: {
+      type: "INCOME",
+      amountCents: 250000,
+      category: "Salary",
+      transactionDate: "2026-12-15",
+    },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(incomeResponse.status, 201);
+  const income = await incomeResponse.json();
+  assert.equal(income.description, null);
+
+  const siblingFinanceWorkspace = await prisma.workspace.create({
+    data: {
+      name: "Finance isolation fixture",
+      memberships: { create: { userId: responseUser.id } },
+      financeTransactions: {
+        create: {
+          type: "INCOME",
+          amountCents: 9900,
+          category: "Private",
+          transactionDate: new Date("2026-12-14T00:00:00.000Z"),
+        },
+      },
+    },
+    include: { financeTransactions: { select: { id: true } } },
+  });
+
+  const financeListResponse = await request(workspaceFinancePath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.equal(financeListResponse.status, 200);
+  assert.deepEqual(
+    (await financeListResponse.json()).map(({ id }) => id),
+    [income.id, expense.id],
+  );
+  const siblingFinanceList = await request(
+    `/workspaces/${siblingFinanceWorkspace.id}/finance/transactions`,
+    { method: "GET", cookie: ownerCookie },
+  );
+  assert.deepEqual(
+    (await siblingFinanceList.json()).map(({ id }) => id),
+    [siblingFinanceWorkspace.financeTransactions[0].id],
+  );
+
+  const financeUpdatePath = `${workspaceFinancePath}/${expense.id}`;
+  const unauthenticatedFinanceUpdate = await request(financeUpdatePath, {
+    method: "PATCH",
+    body: { amountCents: 1500 },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedFinanceUpdate.status, 401);
+  const invalidFinanceOrigin = await request(financeUpdatePath, {
+    method: "PATCH",
+    body: { amountCents: 1500 },
+    cookie: ownerCookie,
+    origin: "https://example.test",
+  });
+  assert.equal(invalidFinanceOrigin.status, 403);
+  const emptyFinanceUpdate = await request(financeUpdatePath, {
+    method: "PATCH",
+    body: {},
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(emptyFinanceUpdate.status, 400);
+  const financeUpdateResponse = await request(financeUpdatePath, {
+    method: "PATCH",
+    body: { amountCents: 1500, category: "Dining", description: "" },
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(financeUpdateResponse.status, 200);
+  const updatedExpense = await financeUpdateResponse.json();
+  assert.equal(updatedExpense.amountCents, 1500);
+  assert.equal(updatedExpense.category, "Dining");
+  assert.equal(updatedExpense.description, null);
+
+  const nonMemberFinanceList = await request(workspaceFinancePath, {
+    method: "GET",
+    cookie: otherCookie,
+  });
+  assert.equal(nonMemberFinanceList.status, 404);
+  const nonMemberFinanceCreate = await request(workspaceFinancePath, {
+    body: financeInput,
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberFinanceCreate.status, 404);
+  const nonMemberFinanceUpdate = await request(financeUpdatePath, {
+    method: "PATCH",
+    body: { amountCents: 2000 },
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberFinanceUpdate.status, 404);
+
+  const financeDeletePath = `${workspaceFinancePath}/${income.id}`;
+  const unauthenticatedFinanceDelete = await request(financeDeletePath, {
+    method: "DELETE",
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedFinanceDelete.status, 401);
+  const nonMemberFinanceDelete = await request(financeDeletePath, {
+    method: "DELETE",
+    cookie: otherCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(nonMemberFinanceDelete.status, 404);
+  const financeDelete = await request(financeDeletePath, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(financeDelete.status, 204);
+  const missingFinanceDelete = await request(financeDeletePath, {
+    method: "DELETE",
+    cookie: ownerCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(missingFinanceDelete.status, 404);
+  const remainingFinanceRecords = await request(workspaceFinancePath, {
+    method: "GET",
+    cookie: ownerCookie,
+  });
+  assert.deepEqual(
+    (await remainingFinanceRecords.json()).map(({ id }) => id),
+    [expense.id],
+  );
+  assert.equal(
+    await prisma.financeTransaction.count({ where: { workspaceId: workspace.id } }),
+    1,
+  );
+  await prisma.financeTransaction.delete({ where: { id: expense.id } });
+  await prisma.workspace.delete({ where: { id: siblingFinanceWorkspace.id } });
+
   const emptyWorkspaceList = await request("/workspaces", {
     method: "GET",
     cookie: otherCookie,
