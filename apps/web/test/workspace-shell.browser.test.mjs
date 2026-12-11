@@ -149,6 +149,7 @@ async function pressEnter(sessionId) {
 }
 
 function createMockApi() {
+	let calendarEvents = [];
 	const today = new Date();
 	const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 	let financeTransactions = [
@@ -274,6 +275,32 @@ function createMockApi() {
 			profileUpdateRequests.push({ requestedName, statusCode });
 		} else if (url.pathname === "/workspaces") {
 			payload = [{ id: workspaceId, name: "Mock workspace" }];
+		} else if (url.pathname === `/workspaces/${workspaceId}/events`) {
+			if (request.method === "GET") {
+				payload = calendarEvents;
+			} else if (request.method === "POST") {
+				let rawBody = "";
+				for await (const chunk of request) rawBody += chunk;
+				const body = JSON.parse(rawBody);
+				payload = {
+					id: `calendar-event-${Date.now()}`,
+					workspaceId,
+					...body,
+					createdAt: new Date().toISOString(),
+				};
+				calendarEvents.push(payload);
+				statusCode = 201;
+			} else {
+				statusCode = 405;
+			}
+		} else if (url.pathname.startsWith(`/workspaces/${workspaceId}/events/`)) {
+			const eventId = url.pathname.split("/").at(-1);
+			if (request.method === "DELETE") {
+				calendarEvents = calendarEvents.filter((event) => event.id !== eventId);
+				response.writeHead(204).end();
+				return;
+			}
+			statusCode = 405;
 		} else if (url.pathname.endsWith("/analytics/tasks")) {
 			payload = {
 				totalTasks: 0,
@@ -794,6 +821,118 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				}
 			}
 		}
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'M\u00eas').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('[data-testid=calendar-selected-date-details]'))",
+				)) === true,
+			"the Portuguese month calendar details to appear",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Adicionar evento').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#calendar-event-title'))",
+				)) === true,
+			"the calendar event form to open for a mobile content check",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"const input = document.querySelector('#calendar-event-title'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'A long event title for a narrow calendar screen'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#calendar-event-form').requestSubmit()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('[data-testid=calendar-selected-date-details]')?.textContent.includes('A long event title for a narrow calendar screen')",
+				)) === true,
+			"the created event to appear in the selected date details",
+			[webServer, chromeDriver],
+		);
+		for (const width of [320, 375, 430]) {
+			await webdriverRequest(
+				sessionId,
+				"POST",
+				`/session/${sessionId}/window/rect`,
+				{ x: 0, y: 0, width, height: 844 },
+			);
+			await waitFor(
+				async () =>
+					(await executeScript(sessionId, "return window.innerWidth")) ===
+					width,
+				`a ${width}px calendar viewport`,
+				[webServer, chromeDriver],
+			);
+			await executeScript(
+				sessionId,
+				`document.querySelector('[data-calendar-date="${newYearsDay}"] [data-calendar-date-select]').click()`,
+			);
+			const narrowCalendar = await executeScript(
+				sessionId,
+				"const details = document.querySelector('[data-testid=calendar-selected-date-details]'); const day = document.querySelector('[data-calendar-date-select][aria-pressed=true]')?.closest('[data-calendar-date]'); const holidayIndicator = day?.querySelector('[data-calendar-compact-indicator=holiday]'); const eventIndicator = day?.querySelector('[data-calendar-compact-indicator=event]'); return { viewport: innerWidth, documentWidth: document.documentElement.scrollWidth, detailsDisplay: getComputedStyle(details).display, holidayText: details.querySelector('[data-calendar-detail-marker=holiday]')?.textContent, eventText: details.textContent, holidayIndicatorDisplay: getComputedStyle(holidayIndicator).display, eventIndicatorDisplay: getComputedStyle(eventIndicator).display, dayWidth: day?.getBoundingClientRect().width }",
+			);
+			assert.equal(narrowCalendar.viewport, width);
+			assert.equal(narrowCalendar.documentWidth, width);
+			assert.notEqual(narrowCalendar.detailsDisplay, "none");
+			assert.ok(
+				narrowCalendar.holidayText.includes(
+					"Confraterniza\u00e7\u00e3o Universal",
+				),
+			);
+			assert.ok(
+				narrowCalendar.eventText.includes(
+					"A long event title for a narrow calendar screen",
+				),
+			);
+			assert.notEqual(narrowCalendar.holidayIndicatorDisplay, "none");
+			assert.notEqual(narrowCalendar.eventIndicatorDisplay, "none");
+			assert.ok(narrowCalendar.dayWidth < width / 5);
+			for (const mode of ["Semana", "Dia"]) {
+				await executeScript(
+					sessionId,
+					`[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === '${mode}').click()`,
+				);
+				const singleColumnCount = await executeScript(
+					sessionId,
+					"return getComputedStyle(document.querySelector('[data-testid=calendar-days]')).gridTemplateColumns.split(' ').length",
+				);
+				assert.equal(singleColumnCount, 1);
+				assert.equal(
+					await executeScript(
+						sessionId,
+						"return document.documentElement.scrollWidth === innerWidth",
+					),
+					true,
+				);
+			}
+			await executeScript(
+				sessionId,
+				"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'M\u00eas').click()",
+			);
+		}
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/window/rect`,
+			{ x: 0, y: 0, width: 1440, height: 900 },
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(sessionId, "return window.innerWidth")) === 1440,
+			"the desktop viewport to be restored after narrow calendar checks",
+			[webServer, chromeDriver],
+		);
 		await executeScript(
 			sessionId,
 			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); document.querySelector('#workspace-sidebar button[data-workspace-view=home]').click()",

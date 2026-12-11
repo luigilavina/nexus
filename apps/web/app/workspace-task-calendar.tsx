@@ -334,6 +334,14 @@ export default function WorkspaceTaskCalendar({
 			: viewMode === "week"
 				? weekTitle
 				: calendarDateFormatter.format(focusDate);
+	const selectedDate = new Date(`${focusedDateKey}T00:00:00Z`);
+	const selectedDateMarkers = calendarMarkersByDate.get(focusedDateKey) ?? [];
+	const selectedDateTasks = tasksByDate.get(focusedDateKey) ?? [];
+	const selectedDateEvents = eventsByDate.get(focusedDateKey) ?? [];
+	const hasSelectedDateItems =
+		selectedDateMarkers.length > 0 ||
+		selectedDateTasks.length > 0 ||
+		selectedDateEvents.length > 0;
 
 	async function createEvent(submitEvent: FormEvent<HTMLFormElement>) {
 		submitEvent.preventDefault();
@@ -730,10 +738,23 @@ export default function WorkspaceTaskCalendar({
 								</span>
 								{t("Observance")}
 							</span>
+							<span>
+								<span aria-hidden="true" className="mr-1 text-emerald-700">
+									●
+								</span>
+								{t("Task due")}
+							</span>
+							<span>
+								<span aria-hidden="true" className="mr-1 text-indigo-700">
+									◆
+								</span>
+								{t("Event")}
+							</span>
 						</fieldset>
 						<ol
 							aria-label={`${periodTitle} ${t("Calendar days")}`}
-							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
+							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 xl:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
+							data-testid="calendar-days"
 							ref={calendarGrid}
 							tabIndex={-1}
 						>
@@ -761,46 +782,77 @@ export default function WorkspaceTaskCalendar({
 
 								return (
 									<li
-										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${hasHoliday ? "border-amber-300 bg-amber-50" : dayMarkers.length > 0 ? "border-violet-200 bg-violet-50" : dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20 xl:min-h-32" : viewMode === "month" ? "min-h-14 xl:min-h-32" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${hasHoliday ? "border-amber-300 bg-amber-50" : dayMarkers.length > 0 ? "border-violet-200 bg-violet-50" : dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
 										data-calendar-date={dateKey}
 										key={dateKey}
 									>
 										<time
 											aria-current={dateKey === todayKey ? "date" : undefined}
-											className={`text-xs font-medium ${dateKey === todayKey ? "rounded-md bg-indigo-600 px-1.5 py-0.5 text-white" : ""}`}
+											className="text-xs font-medium"
 											dateTime={dateKey}
 										>
-											{viewMode !== "month" ? (
+											{viewMode === "day" ? (
 												weekDateFormatter.format(date)
-											) : showEventForm ? (
+											) : (
 												<button
 													aria-label={`${t("Select date")}: ${dateLabel}`}
-													aria-pressed={dateKey === eventDateKey}
-													className="min-h-7 min-w-7 rounded-md border border-current/20 px-1 text-xs font-semibold hover:bg-indigo-100 hover:text-indigo-800 aria-pressed:bg-indigo-600 aria-pressed:text-white"
+													aria-pressed={dateKey === focusedDateKey}
+													className={`min-h-7 min-w-7 max-w-full rounded-md px-1 text-xs font-semibold hover:bg-indigo-100 hover:text-indigo-800 ${dateKey === todayKey ? "bg-indigo-600 text-white" : "border border-current/20"} ${dateKey === focusedDateKey ? "ring-2 ring-indigo-400 ring-offset-1" : ""}`}
+													data-calendar-date-select="true"
 													disabled={submittingEvent}
 													onClick={() => {
-														setEventDateDraft({
-															text: formatEventDate(dateKey, locale),
-															locale,
-														});
 														setFocusedDateKey(dateKey);
-														eventDateInput.current?.focus();
+														if (showEventForm) {
+															setEventDateDraft({
+																text: formatEventDate(dateKey, locale),
+																locale,
+															});
+															eventDateInput.current?.focus();
+														}
 													}}
 													type="button"
 												>
-													{day}
+													{viewMode === "week" ? dateLabel : day}
 												</button>
-											) : (
-												<>
-													<span aria-hidden="true">{day}</span>
-													<span className="sr-only">{dateLabel}</span>
-												</>
 											)}
 										</time>
+										{viewMode === "month" ? (
+											<div
+												aria-hidden="true"
+												className="mt-1 flex min-h-2 flex-wrap gap-1 xl:hidden"
+												data-calendar-compact-indicators="true"
+											>
+												{dayMarkers.map((marker) => (
+													<span
+														className={`text-[10px] leading-none ${marker.kind === "holiday" ? "text-amber-700" : "text-violet-700"}`}
+														data-calendar-compact-indicator={marker.kind}
+														key={`${dateKey}-compact-${marker.name}`}
+													>
+														{marker.kind === "holiday" ? "★" : marker.icon}
+													</span>
+												))}
+												{dayTasks.length > 0 ? (
+													<span
+														className="text-[10px] leading-none text-emerald-700"
+														data-calendar-compact-indicator="task"
+													>
+														●
+													</span>
+												) : null}
+												{dayEvents.length > 0 ? (
+													<span
+														className="text-[10px] leading-none text-indigo-700"
+														data-calendar-compact-indicator="event"
+													>
+														◆
+													</span>
+												) : null}
+											</div>
+										) : null}
 										{dayMarkers.length > 0 ? (
 											<ul
 												aria-label={t("Calendar date markers")}
-												className="mt-1 space-y-1"
+												className="mt-1 hidden space-y-1 xl:block"
 											>
 												{dayMarkers.map((marker) => {
 													const category =
@@ -837,7 +889,7 @@ export default function WorkspaceTaskCalendar({
 											</ul>
 										) : null}
 										{dayTasks.length > 0 ? (
-											<ul className="mt-1 space-y-1">
+											<ul className="mt-1 hidden space-y-1 xl:block">
 												{dayTasks.map((task) => (
 													<li
 														className="break-words rounded bg-emerald-50 px-1 py-1 text-left text-[11px] text-emerald-800 sm:px-2 sm:text-xs"
@@ -854,7 +906,7 @@ export default function WorkspaceTaskCalendar({
 											</ul>
 										) : null}
 										{dayEvents.length > 0 ? (
-											<ul className="mt-1 space-y-1">
+											<ul className="mt-1 hidden space-y-1 xl:block">
 												{dayEvents.map((event) => (
 													<li
 														className="break-words rounded bg-indigo-50 px-1 py-1 text-left text-[11px] text-indigo-800 sm:px-2 sm:text-xs"
@@ -892,6 +944,113 @@ export default function WorkspaceTaskCalendar({
 								);
 							})}
 						</ol>
+						{viewMode === "month" ? (
+							<section
+								aria-labelledby="calendar-selected-date-title"
+								className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm xl:hidden sm:p-4"
+								data-testid="calendar-selected-date-details"
+							>
+								<h4 className="font-semibold" id="calendar-selected-date-title">
+									{t("Selected date")}:{" "}
+									{calendarDateFormatter.format(selectedDate)}
+								</h4>
+								{!hasSelectedDateItems ? (
+									<p className="text-sm text-slate-600">
+										{t("No calendar items on this date.")}
+									</p>
+								) : null}
+								{selectedDateMarkers.length > 0 ? (
+									<ul
+										aria-label={t("Calendar date markers")}
+										className="space-y-2"
+									>
+										{selectedDateMarkers.map((marker) => (
+											<li
+												className={`rounded-lg px-3 py-2 text-sm ${marker.kind === "holiday" ? "bg-amber-50 text-amber-900" : "bg-violet-50 text-violet-900"}`}
+												data-calendar-detail-marker={marker.kind}
+												key={`${focusedDateKey}-detail-${marker.name}`}
+											>
+												<span aria-hidden="true" className="mr-2">
+													{marker.kind === "holiday" ? "★" : marker.icon}
+												</span>
+												<span className="font-medium">{marker.name}</span>
+												<span className="ml-2 text-xs opacity-80">
+													{t(
+														marker.kind === "holiday"
+															? locale === "pt-BR"
+																? "National holiday"
+																: "Federal holiday"
+															: "Observance",
+													)}
+												</span>
+												{marker.observed ? (
+													<span className="ml-1 text-xs opacity-80">
+														({t("Observed")})
+													</span>
+												) : null}
+											</li>
+										))}
+									</ul>
+								) : null}
+								{selectedDateTasks.length > 0 ? (
+									<div>
+										<h5 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+											{t("Tasks")}
+										</h5>
+										<ul className="space-y-1">
+											{selectedDateTasks.map((task) => (
+												<li
+													className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+													key={task.id}
+												>
+													<p className="break-words font-medium">
+														{task.title}
+													</p>
+													<p className="text-xs text-emerald-800/75">
+														{projectNames.get(task.projectId) ?? t("Project")}
+													</p>
+												</li>
+											))}
+										</ul>
+									</div>
+								) : null}
+								{selectedDateEvents.length > 0 ? (
+									<div>
+										<h5 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+											{t("Events")}
+										</h5>
+										<ul className="space-y-1">
+											{selectedDateEvents.map((event) => (
+												<li
+													className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900"
+													key={event.id}
+												>
+													<p className="break-words font-medium">
+														{event.title}
+													</p>
+													<DeleteAction
+														label="Delete event"
+														itemName={event.title}
+														aria-label={`${t("Delete event")}: ${event.title}`}
+														className="danger-action mt-2"
+														disabled={
+															submittingEvent || deletingEventId !== null
+														}
+														onConfirm={() => void deleteEvent(event)}
+														title={t("Delete event")}
+													>
+														<TrashIcon />
+														{deletingEventId === event.id
+															? t("Deleting…")
+															: t("Delete")}
+													</DeleteAction>
+												</li>
+											))}
+										</ul>
+									</div>
+								) : null}
+							</section>
+						) : null}
 					</>
 				)}
 				{loadStatus !== "error" ? (
