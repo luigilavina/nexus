@@ -561,14 +561,14 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"const image = document.querySelector('#profile-photo'); return Boolean((image && image.complete) || document.querySelector('[role=alert]'))",
+					"const image = document.querySelector('[data-testid=profile-photo]'); return Boolean((image && image.complete) || document.querySelector('[role=alert]'))",
 				)) === true,
 			"the uploaded photo preview to appear",
 			[webServer, chromeDriver],
 		);
 		const photoPreview = await executeScript(
 			sessionId,
-			"const image = document.querySelector('#profile-photo'); return { exists: Boolean(image), complete: image?.complete ?? false, naturalWidth: image?.naturalWidth ?? 0, naturalHeight: image?.naturalHeight ?? 0, sourceScheme: image?.src.split(':', 1)[0] ?? null, feedback: document.querySelector('[role=alert]')?.textContent.trim() ?? null }",
+			"const image = document.querySelector('[data-testid=profile-photo]'); return { exists: Boolean(image), complete: image?.complete ?? false, naturalWidth: image?.naturalWidth ?? 0, naturalHeight: image?.naturalHeight ?? 0, sourceScheme: image?.src.split(':', 1)[0] ?? null, feedback: document.querySelector('[role=alert]')?.textContent.trim() ?? null }",
 		);
 		assert.equal(
 			mockApi.profilePhotoReads.at(-1)?.statusCode,
@@ -630,7 +630,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return document.querySelector('#profile-display-name')?.value === 'Grace Hopper' && Boolean(document.querySelector('#profile-photo')?.complete && document.querySelector('#profile-photo')?.naturalWidth === 1)",
+					"return document.querySelector('#profile-display-name')?.value === 'Grace Hopper' && Boolean(document.querySelector('[data-testid=profile-photo]')?.complete && document.querySelector('[data-testid=profile-photo]')?.naturalWidth === 1)",
 				)) === true,
 			"the saved profile name and photo to persist across a page reload",
 			[webServer, chromeDriver],
@@ -662,7 +662,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return !document.querySelector('#profile-photo') && Boolean(document.querySelector('[data-testid=profile-photo-fallback]')) && document.querySelector('[role=status]')?.textContent.includes('removed')",
+					"return !document.querySelector('[data-testid=profile-photo]') && Boolean(document.querySelector('[data-testid=profile-photo-fallback]')) && document.querySelector('[role=status]')?.textContent.includes('removed')",
 				)) === true,
 			"the profile photo fallback to return after removal",
 			[webServer, chromeDriver],
