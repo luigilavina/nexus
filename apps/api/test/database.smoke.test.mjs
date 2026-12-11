@@ -65,6 +65,23 @@ test("registration, authentication, and private workspace authorization are enfo
   const register = (body) => request("/auth/register", { body });
   const sessionRequest = (cookie) =>
     request("/auth/session", { method: "GET", cookie });
+  const multipartRequest = (
+    path,
+    { method = "PUT", cookie, origin, bytes, mediaType, filename = "photo.png" },
+  ) => {
+    const form = new FormData();
+    form.append("photo", new Blob([bytes], { type: mediaType }), filename);
+    const headers = {};
+    if (origin) headers.origin = origin;
+    if (cookie) headers.cookie = cookie;
+
+    return fetch(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: form,
+      signal: AbortSignal.timeout(10_000),
+    });
+  };
 
   const preflight = await fetch(`${baseUrl}/auth/login`, {
     method: "OPTIONS",
@@ -300,6 +317,166 @@ test("registration, authentication, and private workspace authorization are enfo
     email: normalizedEmail,
     displayName: "Ada Lovelace",
   });
+
+  const profilePhotoPath = "/auth/profile/photo";
+  const pngPhoto = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  assert.equal(
+    (await request(profilePhotoPath, { method: "GET" })).status,
+    401,
+  );
+  assert.equal(
+    (await request(profilePhotoPath, { method: "GET", cookie: sessionCookie }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (
+      await multipartRequest(profilePhotoPath, {
+        bytes: pngPhoto,
+        mediaType: "image/png",
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await multipartRequest(profilePhotoPath, {
+        bytes: pngPhoto,
+        mediaType: "image/png",
+        cookie: sessionCookie,
+        origin: "https://attacker.example",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await multipartRequest(profilePhotoPath, {
+        bytes: Buffer.from("not an image"),
+        mediaType: "image/png",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await multipartRequest(profilePhotoPath, {
+        bytes: Buffer.from("<svg></svg>"),
+        mediaType: "image/svg+xml",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+        filename: "photo.svg",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await multipartRequest(profilePhotoPath, {
+        bytes: Buffer.concat([pngPhoto, Buffer.alloc(2 * 1024 * 1024)]),
+        mediaType: "image/png",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    413,
+  );
+
+  const uploadedPhoto = await multipartRequest(profilePhotoPath, {
+    bytes: pngPhoto,
+    mediaType: "image/png",
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(uploadedPhoto.status, 204);
+  const savedPhotoRecord = await prisma.profilePhoto.findUnique({
+    where: { userId: responseUser.id },
+  });
+  assert.equal(savedPhotoRecord.mediaType, "image/png");
+  assert.deepEqual(Buffer.from(savedPhotoRecord.imageData), pngPhoto);
+
+  const jpegPhoto = Buffer.from([0xff, 0xd8, 0xff, 0x01, 0x02]);
+  const replacedPhoto = await multipartRequest(profilePhotoPath, {
+    bytes: jpegPhoto,
+    mediaType: "image/jpeg",
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+    filename: "replacement.jpg",
+  });
+  assert.equal(replacedPhoto.status, 204);
+  const replacedPhotoRecord = await prisma.profilePhoto.findUnique({
+    where: { userId: responseUser.id },
+  });
+  assert.equal(replacedPhotoRecord.mediaType, "image/jpeg");
+  assert.deepEqual(Buffer.from(replacedPhotoRecord.imageData), jpegPhoto);
+
+  const retrievedPhoto = await request(profilePhotoPath, {
+    method: "GET",
+    cookie: sessionCookie,
+  });
+  assert.equal(retrievedPhoto.status, 200);
+  assert.equal(retrievedPhoto.headers.get("content-type"), "image/jpeg");
+  assert.equal(retrievedPhoto.headers.get("cache-control"), "private, no-store");
+  assert.equal(retrievedPhoto.headers.get("pragma"), "no-cache");
+  assert.equal(retrievedPhoto.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await retrievedPhoto.arrayBuffer()), jpegPhoto);
+
+  const sessionWithPhoto = await sessionRequest(sessionCookie);
+  assert.deepEqual(await sessionWithPhoto.json(), {
+    id: responseUser.id,
+    email: normalizedEmail,
+    displayName: "Ada Lovelace",
+  });
+  assert.equal(
+    (
+      await request(`${profilePhotoPath}/${randomUUID()}`, {
+        method: "GET",
+        cookie: sessionCookie,
+      })
+    ).status,
+    404,
+  );
+  const loginWithPhoto = await request("/auth/login", {
+    body: { email, password },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(loginWithPhoto.status, 201);
+  assert.deepEqual((await loginWithPhoto.json()).user, {
+    id: responseUser.id,
+    email: normalizedEmail,
+    displayName: "Ada Lovelace",
+  });
+
+  const rejectedPhotoDeleteOrigin = await request(profilePhotoPath, {
+    method: "DELETE",
+    cookie: sessionCookie,
+    origin: "https://attacker.example",
+  });
+  assert.equal(rejectedPhotoDeleteOrigin.status, 403);
+  const deletedPhoto = await request(profilePhotoPath, {
+    method: "DELETE",
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(deletedPhoto.status, 204);
+  assert.equal(
+    await prisma.profilePhoto.findUnique({
+      where: { userId: responseUser.id },
+    }),
+    null,
+  );
+  assert.equal(
+    (
+      await request(profilePhotoPath, { method: "GET", cookie: sessionCookie })
+    ).status,
+    404,
+  );
 
   const clearedProfile = await request("/auth/profile", {
     method: "PATCH",

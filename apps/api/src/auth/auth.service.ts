@@ -3,10 +3,17 @@ import {
   BadRequestException,
   ConflictException,
   Inject,
+  NotFoundException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma.service";
+import {
+  detectProfilePhotoMediaType,
+  isSupportedProfilePhotoMediaType,
+  MAX_PROFILE_PHOTO_BYTES,
+  type UploadedProfilePhoto,
+} from "./profile-photo";
 import { SESSION_TTL_MS } from "./session-security";
 
 const ARGON2_PARAMETERS = {
@@ -153,6 +160,63 @@ export class AuthService {
     });
 
     return user;
+  }
+
+  async replaceProfilePhoto(
+    userId: string,
+    file: UploadedProfilePhoto | undefined,
+  ): Promise<void> {
+    if (
+      !file ||
+      !Buffer.isBuffer(file.buffer) ||
+      file.buffer.length === 0 ||
+      file.buffer.length > MAX_PROFILE_PHOTO_BYTES ||
+      !isSupportedProfilePhotoMediaType(file.mimetype) ||
+      detectProfilePhotoMediaType(file.buffer) !== file.mimetype
+    ) {
+      throw new BadRequestException("Invalid profile photo.");
+    }
+
+    const imageData = Uint8Array.from(file.buffer);
+
+    await this.prisma.client.profilePhoto.upsert({
+      where: { userId },
+      create: {
+        userId,
+        imageData,
+        mediaType: file.mimetype,
+      },
+      update: {
+        imageData,
+        mediaType: file.mimetype,
+      },
+    });
+  }
+
+  async getProfilePhoto(
+    userId: string,
+  ): Promise<{ imageData: Buffer; mediaType: string }> {
+    const photo = await this.prisma.client.profilePhoto.findUnique({
+      where: { userId },
+      select: { imageData: true, mediaType: true },
+    });
+
+    if (
+      !photo ||
+      !isSupportedProfilePhotoMediaType(photo.mediaType) ||
+      detectProfilePhotoMediaType(photo.imageData) !== photo.mediaType
+    ) {
+      throw new NotFoundException("Profile photo not found.");
+    }
+
+    return {
+      imageData: Buffer.from(photo.imageData),
+      mediaType: photo.mediaType,
+    };
+  }
+
+  async deleteProfilePhoto(userId: string): Promise<void> {
+    await this.prisma.client.profilePhoto.deleteMany({ where: { userId } });
   }
 
   async logout(token: string | undefined): Promise<void> {
