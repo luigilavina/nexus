@@ -228,6 +228,11 @@ const portugueseCopy: Record<string, string> = {
 	"Add your first transaction": "Adicionar primeiro lançamento",
 	"Hide sidebar": "Ocultar menu lateral",
 	"Show sidebar": "Mostrar menu lateral",
+	Theme: "Tema",
+	"Dark theme": "Tema escuro",
+	"Light theme": "Tema claro",
+	"Switch to dark theme": "Ativar tema escuro",
+	"Switch to light theme": "Ativar tema claro",
 	"Assistant conversations": "Conversas com o assistente",
 	Conversations: "Conversas",
 	"Your assistant conversations will appear here.":
