@@ -534,7 +534,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		await executeScript(
 			sessionId,
-			"return (() => { const input = document.querySelector('#profile-photo-input'); const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/tS8AAAAASUVORK5CYII='), (character) => character.charCodeAt(0)); const file = new File([bytes], 'profile.png', { type: 'image/png' }); const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+			"return (() => { const input = document.querySelector('#profile-photo-input'); const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='), (character) => character.charCodeAt(0)); const file = new File([bytes], 'profile.png', { type: 'image/png' }); const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
 		);
 		await waitFor(
 			async () => mockApi.profilePhotoRequests.some((item) => item.method === "PUT"),
