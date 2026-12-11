@@ -45,6 +45,22 @@ const portugueseCopy: Record<string, string> = {
 	"Signing out…": "Saindo…",
 	"Account access": "Acesso à conta",
 	"Sign in": "Entrar",
+	Profile: "Perfil",
+	"Your profile": "Seu perfil",
+	"Display name": "Nome de exibição",
+	"This name appears in your workspace.":
+		"Este nome aparece no seu espaço de trabalho.",
+	"Enter your name": "Digite seu nome",
+	"Leave blank to use your email address.":
+		"Deixe em branco para usar seu e-mail.",
+	"Save changes": "Salvar alterações",
+	"Profile updated.": "Perfil atualizado.",
+	"Enter a name from 1 to 80 characters.":
+		"Digite um nome com até 80 caracteres.",
+	"Nexus could not save your profile. Try again later.":
+		"Não foi possível salvar seu perfil. Tente novamente mais tarde.",
+	"Nexus could not confirm the profile update. Reload your profile before trying again.":
+		"Não foi possível confirmar a atualização. Recarregue seu perfil antes de tentar novamente.",
 	"Create account": "Criar conta",
 	"Email address": "E-mail",
 	Password: "Senha",

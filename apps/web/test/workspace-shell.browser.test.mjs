@@ -164,6 +164,8 @@ function createMockApi() {
 			updatedAt: today.toISOString(),
 		},
 	];
+	let profileName = null;
+	const profileUpdateRequests = [];
 	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
 		response.setHeader("Access-Control-Allow-Credentials", "true");
@@ -184,7 +186,31 @@ function createMockApi() {
 		let statusCode = 200;
 
 		if (url.pathname === "/auth/session") {
-			payload = { id: userId, email: "browser-test@example.test" };
+			payload = {
+				id: userId,
+				email: "browser-test@example.test",
+				displayName: profileName,
+			};
+		} else if (url.pathname === "/auth/profile" && request.method === "PATCH") {
+			let rawBody = "";
+			for await (const chunk of request) rawBody += chunk;
+			const requestedName = JSON.parse(rawBody).displayName;
+			if (
+				requestedName !== null &&
+				(Array.from(requestedName).length < 1 ||
+					Array.from(requestedName).length > 80)
+			) {
+				statusCode = 400;
+				payload = { message: "Invalid display name." };
+			} else {
+				profileName = requestedName;
+				payload = {
+					id: userId,
+					email: "browser-test@example.test",
+					displayName: profileName,
+				};
+			}
+			profileUpdateRequests.push({ requestedName, statusCode });
 		} else if (url.pathname === "/workspaces") {
 			payload = [{ id: workspaceId, name: "Mock workspace" }];
 		} else if (url.pathname.endsWith("/analytics/tasks")) {
@@ -265,6 +291,8 @@ function createMockApi() {
 		response.end(JSON.stringify(payload));
 	});
 
+	server.profileUpdateRequests = profileUpdateRequests;
+	server.getProfileName = () => profileName;
 	return server;
 }
 
@@ -365,8 +393,122 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"signed-in mock workspace shell",
 			[webServer, chromeDriver],
 		);
-		await executeScript(sessionId, "window.localStorage.removeItem('nexus.theme')");
-		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`, {});
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/window/rect`,
+			{ x: 0, y: 0, width: 1440, height: 900 },
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(sessionId, "return window.innerWidth")) === 1440,
+			"the profile flow desktop viewport",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('#workspace-sidebar button[data-workspace-view=profile]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#profile-display-name'))",
+				)) === true,
+			"the account profile view to open",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"return (() => { const input = document.querySelector('#profile-display-name'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Grace Hopper'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+		);
+		await delay(50);
+		await executeScript(
+			sessionId,
+			"document.querySelector('form').requestSubmit()",
+		);
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			if (mockApi.profileUpdateRequests.length > 0) break;
+			await delay(100);
+		}
+		assert.deepEqual(mockApi.profileUpdateRequests, [
+			{ requestedName: "Grace Hopper", statusCode: 200 },
+		]);
+		assert.equal(mockApi.getProfileName(), "Grace Hopper");
+		let profileSavedInUi = false;
+		let profileUiState;
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			profileUiState = await executeScript(
+				sessionId,
+				"return { message: document.querySelector('[role=status]')?.textContent.trim(), sidebar: document.querySelector('#workspace-sidebar').innerText }",
+			);
+			profileSavedInUi =
+				(profileUiState.message?.includes("Perfil atualizado.") ||
+					profileUiState.message?.includes("Profile updated.")) &&
+				profileUiState.sidebar.includes("Grace Hopper");
+			if (profileSavedInUi) break;
+			await delay(100);
+		}
+		assert.equal(
+			profileSavedInUi,
+			true,
+			JSON.stringify({ profileUiState, profileName: mockApi.getProfileName() }),
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'EN').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#profile-display-name')?.labels[0]?.textContent.includes('Display name')",
+				)) === true,
+			"the profile form to follow the English locale",
+			[webServer, chromeDriver],
+		);
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/refresh`,
+			{},
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#workspace-sidebar button[data-workspace-view=profile]'))",
+				)) === true,
+			"the workspace to reload after saving the profile",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('#workspace-sidebar button[data-workspace-view=profile]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#profile-display-name')?.value === 'Grace Hopper'",
+				)) === true,
+			"the saved profile name to persist across a page reload",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); document.querySelector('#workspace-sidebar button[data-workspace-view=home]').click()",
+		);
+		await executeScript(
+			sessionId,
+			"window.localStorage.removeItem('nexus.theme')",
+		);
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/refresh`,
+			{},
+		);
 		await waitFor(
 			async () =>
 				(await executeScript(
@@ -383,7 +525,8 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		assert.equal(systemTheme.theme, systemTheme.system);
 		assert.equal(systemTheme.saved, null);
 
-		const manuallySelectedTheme = systemTheme.theme === "dark" ? "light" : "dark";
+		const manuallySelectedTheme =
+			systemTheme.theme === "dark" ? "light" : "dark";
 		await executeScript(
 			sessionId,
 			"document.querySelector('[data-testid=theme-toggle]').click()",
@@ -397,7 +540,12 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"the manually selected theme to be applied and saved",
 			[webServer, chromeDriver],
 		);
-		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`, {});
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/refresh`,
+			{},
+		);
 		await waitFor(
 			async () =>
 				(await executeScript(
@@ -413,7 +561,10 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		assert.equal(persistedTheme.theme, manuallySelectedTheme);
 		assert.notEqual(persistedTheme.theme, persistedTheme.system);
-		assert.equal(persistedTheme.pressed, String(manuallySelectedTheme === "dark"));
+		assert.equal(
+			persistedTheme.pressed,
+			String(manuallySelectedTheme === "dark"),
+		);
 		if (persistedTheme.theme !== "dark") {
 			await executeScript(
 				sessionId,

@@ -90,10 +90,12 @@ test("registration, authentication, and private workspace authorization are enfo
   const responseUser = await success.json();
   assert.deepEqual(Object.keys(responseUser).sort(), [
     "createdAt",
+    "displayName",
     "email",
     "id",
   ]);
   assert.equal(responseUser.email, normalizedEmail);
+  assert.equal(responseUser.displayName, null);
 
   const storedUser = await prisma.user.findUnique({
     where: { email: normalizedEmail },
@@ -200,6 +202,7 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.deepEqual(loginResponse.user, {
     id: responseUser.id,
     email: normalizedEmail,
+    displayName: null,
   });
   const setCookie = login.headers.get("set-cookie");
   assert.ok(setCookie?.startsWith(`${cookieName}=`));
@@ -232,7 +235,88 @@ test("registration, authentication, and private workspace authorization are enfo
   assert.deepEqual(await activeSession.json(), {
     id: responseUser.id,
     email: normalizedEmail,
+    displayName: null,
   });
+
+  const unauthenticatedProfileUpdate = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: "Ignored" },
+    origin: "http://localhost:3000",
+  });
+  assert.equal(unauthenticatedProfileUpdate.status, 401);
+
+  const rejectedProfileOrigin = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: "Ignored" },
+    cookie: sessionCookie,
+    origin: "https://attacker.example",
+  });
+  assert.equal(rejectedProfileOrigin.status, 403);
+
+  const invalidProfilePayload = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: "Injected", userId: randomUUID() },
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(invalidProfilePayload.status, 400);
+
+  for (const displayName of ["   ", "x".repeat(81), "invalid\nname", 42]) {
+    const invalidProfileName = await request("/auth/profile", {
+      method: "PATCH",
+      body: { displayName },
+      cookie: sessionCookie,
+      origin: "http://localhost:3000",
+    });
+    assert.equal(invalidProfileName.status, 400);
+  }
+  assert.equal(
+    (
+      await prisma.user.findUnique({
+        where: { id: responseUser.id },
+        select: { displayName: true },
+      })
+    ).displayName,
+    null,
+  );
+
+  const profileUpdate = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: "  Ada Lovelace  " },
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(profileUpdate.status, 200);
+  assert.equal(profileUpdate.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await profileUpdate.json(), {
+    id: responseUser.id,
+    email: normalizedEmail,
+    displayName: "Ada Lovelace",
+  });
+
+  const updatedSession = await sessionRequest(sessionCookie);
+  assert.deepEqual(await updatedSession.json(), {
+    id: responseUser.id,
+    email: normalizedEmail,
+    displayName: "Ada Lovelace",
+  });
+
+  const clearedProfile = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: null },
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(clearedProfile.status, 200);
+  assert.equal((await clearedProfile.json()).displayName, null);
+
+  const restoredProfile = await request("/auth/profile", {
+    method: "PATCH",
+    body: { displayName: "Ada Lovelace" },
+    cookie: sessionCookie,
+    origin: "http://localhost:3000",
+  });
+  assert.equal(restoredProfile.status, 200);
 
   const unauthenticatedWorkspace = await request(
     "/workspaces/00000000-0000-4000-8000-000000000001",
@@ -1396,7 +1480,9 @@ test("registration, authentication, and private workspace authorization are enfo
     [expense.id],
   );
   assert.equal(
-    await prisma.financeTransaction.count({ where: { workspaceId: workspace.id } }),
+    await prisma.financeTransaction.count({
+      where: { workspaceId: workspace.id },
+    }),
     1,
   );
   await prisma.financeTransaction.delete({ where: { id: expense.id } });

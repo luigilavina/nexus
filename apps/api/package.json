@@ -15,7 +15,7 @@
     "build": "nest build --path tsconfig.json",
     "start": "node dist/main.js",
     "pretest:unit": "npm run build",
-    "test:unit": "node --test test/workspace-table-formula-evaluator.test.mjs test/assistant.service.test.mjs",
+    "test:unit": "node --test test/workspace-table-formula-evaluator.test.mjs test/assistant.service.test.mjs test/auth-profile.service.test.mjs",
     "pretest:smoke": "npm run build",
     "test:smoke": "node --test test/health.smoke.test.mjs",
     "pretest:database": "npm run build",

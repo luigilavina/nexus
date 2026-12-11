@@ -84,7 +84,11 @@ export class AuthService {
     return {
       token,
       expiresAt,
-      user: { id: user.id, email: user.email },
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+      },
     };
   }
 
@@ -107,7 +111,48 @@ export class AuthService {
       throw new UnauthorizedException("A valid session is required.");
     }
 
-    return { id: session.user.id, email: session.user.email };
+    return {
+      id: session.user.id,
+      email: session.user.email,
+      displayName: session.user.displayName,
+    };
+  }
+
+  async updateProfile(userId: string, input: unknown) {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      throw new BadRequestException("Invalid profile data.");
+    }
+
+    const fields = input as Record<string, unknown>;
+    if (
+      Object.keys(fields).some((field) => field !== "displayName") ||
+      !("displayName" in fields)
+    ) {
+      throw new BadRequestException("Invalid profile data.");
+    }
+
+    const value = fields.displayName;
+    if (value !== null && typeof value !== "string") {
+      throw new BadRequestException("Invalid display name.");
+    }
+
+    const displayName = value === null ? null : value.trim();
+    if (
+      displayName !== null &&
+      (Array.from(displayName).length < 1 ||
+        Array.from(displayName).length > 80 ||
+        this.containsControlCharacters(displayName))
+    ) {
+      throw new BadRequestException("Invalid display name.");
+    }
+
+    const user = await this.prisma.client.user.update({
+      where: { id: userId },
+      data: { displayName },
+      select: { id: true, email: true, displayName: true },
+    });
+
+    return user;
   }
 
   async logout(token: string | undefined): Promise<void> {
@@ -223,8 +268,25 @@ export class AuthService {
     return createHash("sha256").update(token, "utf8").digest("hex");
   }
 
-  private toPublicUser(user: { id: string; email: string; createdAt: Date }) {
-    return { id: user.id, email: user.email, createdAt: user.createdAt };
+  private toPublicUser(user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    createdAt: Date;
+  }) {
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      createdAt: user.createdAt,
+    };
+  }
+
+  private containsControlCharacters(value: string): boolean {
+    return Array.from(value).some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+    });
   }
 
   private isUniqueConstraintError(error: unknown): boolean {

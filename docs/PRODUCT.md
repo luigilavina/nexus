@@ -3,7 +3,7 @@
 An intelligent workspace and productivity platform for individuals and small teams. Combine projects, tasks, calendar, customizable tables, analytics and AI-assisted workflows. The goal is a usable, deployed portfolio product that demonstrates engineering competence, not a clone of every feature in Notion or Excel.
 
 ## Modules
-1. Identity: registration, login, password recovery, sessions, workspace membership and permissions. OAuth with Google/GitHub later.
+1. Identity: registration, login, password recovery, sessions, profile display-name management, workspace membership and permissions. OAuth with Google/GitHub later.
 2. Projects and tasks: projects, tasks, subtasks, status, priority, due dates, labels, assignees, Kanban, history and collaboration.
 3. Calendar: daily/weekly/monthly views, events, reminders, recurrence and optional Google Calendar integration.
 4. Analytics: task counts, completion rates, overdue items, activity over time and filters with SQL aggregations and charts.
