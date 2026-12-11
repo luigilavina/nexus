@@ -73,8 +73,7 @@ const portugueseCopy: Record<string, string> = {
 	"Profile photo updated.": "Foto de perfil atualizada.",
 	"Remove photo": "Remover foto",
 	"Confirm profile photo removal": "Confirmar remoção da foto de perfil",
-	"Remove this photo from your profile?":
-		"Remover esta foto do seu perfil?",
+	"Remove this photo from your profile?": "Remover esta foto do seu perfil?",
 	"Removing photo": "Removendo foto",
 	"Profile photo removed.": "Foto de perfil removida.",
 	"Nexus could not remove your profile photo. Try again later.":
@@ -591,6 +590,11 @@ const portugueseCopy: Record<string, string> = {
 	"Date format: MM/DD/YYYY.": "Formato da data: DD/MM/AAAA.",
 	"Choose on calendar": "Escolher no calendário",
 	"Select date": "Selecionar data",
+	"Calendar date markers": "Feriados e datas comemorativas",
+	"National holiday": "Feriado nacional",
+	"Federal holiday": "Feriado federal dos EUA",
+	Observance: "Data comemorativa",
+	Observed: "observado",
 	Event: "Evento",
 	"No tasks or events on this day.": "Nenhuma tarefa ou evento neste dia.",
 	"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.":

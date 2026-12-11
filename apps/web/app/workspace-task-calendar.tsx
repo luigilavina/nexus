@@ -8,9 +8,14 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type Locale, useLocale } from "./locale";
 import DeleteAction from "./delete-action";
+import { type Locale, useLocale } from "./locale";
 import TrashIcon from "./trash-icon";
+import {
+	type CalendarMarker,
+	getCalendarMarkersForYears,
+	getCalendarWeekdayLabels,
+} from "./workspace-calendar-holidays";
 
 type Task = {
 	id: string;
@@ -40,8 +45,6 @@ type Props = {
 const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 function formatEventDate(dateKey: string, locale: Locale): string {
 	const [year, month, day] = dateKey.split("-");
 	return locale === "pt-BR"
@@ -267,11 +270,8 @@ export default function WorkspaceTaskCalendar({
 	const focusDay = focusDate.getUTCDate();
 	const monthStart = new Date(Date.UTC(focusYear, focusMonth, 1));
 	const monthPrefix = `${focusYear}-${String(focusMonth + 1).padStart(2, "0")}`;
-	const firstWeekday = locale === "pt-BR" ? 0 : 1;
-	const orderedWeekdays = [
-		...weekdays.slice(firstWeekday),
-		...weekdays.slice(0, firstWeekday),
-	];
+	const firstWeekday = 0;
+	const orderedWeekdays = getCalendarWeekdayLabels(locale);
 	const firstDayOffset = (monthStart.getUTCDay() - firstWeekday + 7) % 7;
 	const daysInMonth = new Date(
 		Date.UTC(focusYear, focusMonth + 1, 0),
@@ -297,6 +297,17 @@ export default function WorkspaceTaskCalendar({
 	const dayDays = [focusedDateKey];
 	const calendarDays =
 		viewMode === "month" ? monthDays : viewMode === "week" ? weekDays : dayDays;
+	const visibleDates = new Set(calendarDays);
+	const visibleYears = calendarDays.map((dateKey) =>
+		Number(dateKey.slice(0, 4)),
+	);
+	const calendarMarkersByDate = new Map<string, CalendarMarker[]>();
+	for (const marker of getCalendarMarkersForYears(visibleYears, locale)) {
+		if (!visibleDates.has(marker.dateKey)) continue;
+		const markers = calendarMarkersByDate.get(marker.dateKey) ?? [];
+		markers.push(marker);
+		calendarMarkersByDate.set(marker.dateKey, markers);
+	}
 	const tasksByDate = useMemo(() => {
 		const byDate = new Map<string, Task[]>();
 		for (const task of tasks) {
@@ -687,12 +698,39 @@ export default function WorkspaceTaskCalendar({
 						{viewMode === "month" ? (
 							<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-600 sm:gap-2">
 								{orderedWeekdays.map((weekday) => (
-									<p className="py-1 font-medium" key={weekday}>
+									<p
+										className="py-1 font-medium"
+										data-calendar-weekday={weekday}
+										key={weekday}
+									>
 										{t(weekday)}
 									</p>
 								))}
 							</div>
 						) : null}
+						<fieldset
+							aria-label={t("Calendar date markers")}
+							className="flex flex-wrap gap-x-4 gap-y-1 border-0 p-0 text-xs text-slate-600"
+						>
+							<span>
+								<span
+									aria-hidden="true"
+									className="mr-1 font-bold text-amber-700"
+								>
+									★
+								</span>
+								{t(locale === "pt-BR" ? "National holiday" : "Federal holiday")}
+							</span>
+							<span>
+								<span
+									aria-hidden="true"
+									className="mr-1 font-bold text-violet-700"
+								>
+									✦
+								</span>
+								{t("Observance")}
+							</span>
+						</fieldset>
 						<ol
 							aria-label={`${periodTitle} ${t("Calendar days")}`}
 							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
@@ -710,13 +748,21 @@ export default function WorkspaceTaskCalendar({
 									viewMode !== "month" || isCurrentMonth
 										? (eventsByDate.get(dateKey) ?? [])
 										: [];
+								const dayMarkers =
+									viewMode !== "month" || isCurrentMonth
+										? (calendarMarkersByDate.get(dateKey) ?? [])
+										: [];
+								const hasHoliday = dayMarkers.some(
+									(marker) => marker.kind === "holiday",
+								);
 								const day = Number(dateKey.slice(-2));
 								const date = new Date(`${dateKey}T00:00:00Z`);
 								const dateLabel = calendarDateFormatter.format(date);
 
 								return (
 									<li
-										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${hasHoliday ? "border-amber-300 bg-amber-50" : dayMarkers.length > 0 ? "border-violet-200 bg-violet-50" : dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
+										data-calendar-date={dateKey}
 										key={dateKey}
 									>
 										<time
@@ -751,6 +797,45 @@ export default function WorkspaceTaskCalendar({
 												</>
 											)}
 										</time>
+										{dayMarkers.length > 0 ? (
+											<ul
+												aria-label={t("Calendar date markers")}
+												className="mt-1 space-y-1"
+											>
+												{dayMarkers.map((marker) => {
+													const category =
+														marker.kind === "holiday"
+															? t(
+																	locale === "pt-BR"
+																		? "National holiday"
+																		: "Federal holiday",
+																)
+															: t("Observance");
+													const observedLabel = marker.observed
+														? ` ${t("Observed")}`
+														: "";
+													const accessibleLabel = `${marker.name}. ${category}${observedLabel}`;
+													return (
+														<li
+															aria-label={accessibleLabel}
+															className={`flex min-w-0 items-start gap-1 break-words rounded px-1 py-1 text-left text-[10px] font-medium sm:text-xs ${marker.kind === "holiday" ? "text-amber-800" : "text-violet-800"}`}
+															data-calendar-marker={dateKey}
+															data-marker-kind={marker.kind}
+															key={`${dateKey}-${marker.name}-${marker.observed}`}
+															title={accessibleLabel}
+														>
+															<span aria-hidden="true" className="shrink-0">
+																{marker.kind === "holiday" ? "★" : marker.icon}
+															</span>
+															<span className="min-w-0 break-words">
+																{marker.name}
+																{marker.observed ? ` (${t("Observed")})` : ""}
+															</span>
+														</li>
+													);
+												})}
+											</ul>
+										) : null}
 										{dayTasks.length > 0 ? (
 											<ul className="mt-1 space-y-1">
 												{dayTasks.map((task) => (

@@ -41,7 +41,9 @@ Users can also permanently delete tasks, calendar events, spreadsheets, and spre
 
 Each account can keep one private JPEG, PNG, or WebP profile photo up to 2 MiB. Users can replace or remove it; the workspace uses the existing initials fallback when no photo is set. The API serves the photo only through the authenticated account and does not cache it. See [ADR 0012](decisions/0012-store-small-profile-photos-in-postgresql.md).
 
-The calendar opens on the current date in the browser's time zone. In Brazilian Portuguese, weeks start on Sunday and the event date field uses DD/MM/YYYY. The English event date field uses MM/DD/YYYY. Events use a calendar date without a time of day. After creating an event, the calendar moves to its saved date.
+The calendar opens on the current date in the browser's time zone. Brazilian Portuguese and U.S. English calendars start their weeks on Sunday. The Brazilian event date field uses DD/MM/YYYY; the U.S. English field uses MM/DD/YYYY. Events use a calendar date without a time of day. After creating an event, the calendar moves to its saved date.
+
+Built-in dates follow the selected locale: `pt-BR` displays Brazilian national holidays and selected observances; `en` displays U.S. federal holidays and selected observances. Observances are labeled separately from public holidays. U.S. federal observed dates apply to federal employee schedules and do not imply that every state, business, or employer is closed. Brazilian state and municipal holidays and employer-specific dates are not included. Built-in dates are read-only and do not create workspace events. The calendar uses the [Brazilian federal 2026 holiday schedule](https://legis.sigepe.gov.br/sigepe-bgp-ws-legis/legis-service/download/?id=0026440285-ALPDF), [Brazilian national holiday laws](https://www.planalto.gov.br/ccivil_03/leis/l0662.htm) and [Law 14,759/2023](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14759.htm), and the [U.S. Office of Personnel Management federal holiday schedule](https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/).
 
 ### Task status and priority
 
