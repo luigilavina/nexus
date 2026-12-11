@@ -20,6 +20,7 @@ import WorkspaceShell, {
 import WorkspaceAssistant from "./workspace-assistant";
 import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
+import WorkspaceFinance from "./workspace-finance";
 
 interface PublicUser {
 	id: string;
@@ -78,6 +79,12 @@ const workspaceShortcuts = [
 		title: "Smart tables",
 		description: "Track lists, dates, and numbers.",
 		icon: "tables",
+	},
+	{
+		view: "finance",
+		title: "Finance",
+		description: "Track income and expenses.",
+		icon: "finance",
 	},
 	{
 		view: "calendar",
@@ -1097,6 +1104,12 @@ export default function Home() {
 								projects={projectState.items}
 								onSessionExpired={handleSessionExpired}
 							/>
+			) : activeView === "finance" ? (
+				<WorkspaceFinance
+					key={selectedWorkspaceId}
+					workspaceId={selectedWorkspaceId}
+					onSessionExpired={handleSessionExpired}
+				/>
 						) : activeView === "assistant" ? (
 							<WorkspaceAssistant
 								key={selectedWorkspaceId}
