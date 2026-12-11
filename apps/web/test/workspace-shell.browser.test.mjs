@@ -404,7 +404,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		await executeScript(
 			sessionId,
-			"return (() => { const input = document.querySelector('#profile-display-name'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'x'.repeat(81)); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
+			"return (() => { const input = document.querySelector('#profile-display-name'); input.removeAttribute('maxlength'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'x'.repeat(81)); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
 		);
 		await waitFor(
 			async () =>
