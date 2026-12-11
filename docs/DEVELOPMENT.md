@@ -176,6 +176,8 @@ Keep local credentials and private keys in the ignored `.secrets/` directory or 
 
 Inspect file contents for secrets and private information before staging. `.gitignore` helps prevent accidental staging of untracked files. It does not protect previously tracked files or remove secrets from Git history.
 
+The web and API servers send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Both servers also omit `X-Powered-By`. These headers complement, but do not replace, session authorization, origin validation, and CORS configuration. A Content Security Policy is deferred until the inline theme initialization has an approved nonce or hash strategy. HSTS is deferred until production HTTPS termination and hosting are defined.
+
 ## Custom table row sorting
 
 Members can sort the selected table's rows by one typed column at a time. Text sorting ignores case, numbers and dates use their natural order, and booleans sort false before true. Missing values remain last in both directions, equal values keep their existing order, and clearing the sort restores the table's original row order. Sorting is temporary and does not change stored row data.
