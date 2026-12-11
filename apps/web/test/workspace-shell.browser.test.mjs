@@ -393,6 +393,18 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"signed-in mock workspace shell",
 			[webServer, chromeDriver],
 		);
+		await webdriverRequest(
+			sessionId,
+			"POST",
+			`/session/${sessionId}/window/rect`,
+			{ x: 0, y: 0, width: 1440, height: 900 },
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(sessionId, "return window.innerWidth")) === 1440,
+			"the profile flow desktop viewport",
+			[webServer, chromeDriver],
+		);
 		await executeScript(
 			sessionId,
 			"document.querySelector('#workspace-sidebar button[data-workspace-view=profile]').click()",
