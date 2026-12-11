@@ -695,6 +695,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"return ({ month: new Date().getMonth(), year: new Date().getFullYear() })",
 		);
 		const newYearsDay = `${currentDate.year}-01-01`;
+		const newYearsDaySelector = `[data-calendar-marker="${newYearsDay}"][data-marker-kind="holiday"]`;
 		await executeScript(
 			sessionId,
 			"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Mês').click()",
@@ -766,14 +767,14 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 					async () =>
 						(await executeScript(
 							sessionId,
-							`return Boolean(document.querySelector('[data-calendar-marker=${newYearsDay}][data-marker-kind=holiday]'))`,
+							`return Boolean(document.querySelector(${JSON.stringify(newYearsDaySelector)}))`,
 						)) === true,
 					`${calendarLocale.locale} ${label.toLowerCase()} view to show the New Year's Day marker`,
 					[webServer, chromeDriver],
 				);
 				const marker = await executeScript(
 					sessionId,
-					`const item = document.querySelector('[data-calendar-marker=${newYearsDay}][data-marker-kind=holiday]'); return { label: item?.getAttribute('aria-label'), date: item?.closest('[data-calendar-date]')?.dataset.calendarDate, decoration: item?.closest('[data-calendar-date]')?.className, weekday: document.querySelector('[data-calendar-weekday]')?.dataset.calendarWeekday, firstDate: document.querySelector('[data-calendar-date]')?.dataset.calendarDate }`,
+					`const item = document.querySelector(${JSON.stringify(newYearsDaySelector)}); return { label: item?.getAttribute('aria-label'), date: item?.closest('[data-calendar-date]')?.dataset.calendarDate, decoration: item?.closest('[data-calendar-date]')?.className, weekday: document.querySelector('[data-calendar-weekday]')?.dataset.calendarWeekday, firstDate: document.querySelector('[data-calendar-date]')?.dataset.calendarDate }`,
 				);
 				assert.ok(marker.label.includes(calendarLocale.name));
 				assert.ok(marker.label.includes(calendarLocale.kind));
