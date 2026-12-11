@@ -9,6 +9,8 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "./locale";
+import DeleteAction from "./delete-action";
+import TrashIcon from "./trash-icon";
 import {
 	getTableCellDisplayValue,
 	getWritableColumns,
@@ -43,6 +45,13 @@ import {
 } from "./workspace-table-row-sorting";
 
 type LoadStatus = "loading" | "ready" | "error";
+
+const columnTypeLabels: Record<ColumnType, string> = {
+	TEXT: "Text",
+	NUMBER: "Number",
+	DATE: "Date",
+	BOOLEAN: "Boolean",
+};
 
 type Props = {
 	workspaceId: string;
@@ -85,7 +94,7 @@ function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
 						{t("Accessible values for the")} {columnName}{" "}
 						{t("horizontal bar chart")}
 					</caption>
-					<thead className="bg-slate-100 text-slate-700">
+					<thead className="sticky top-0 z-10 bg-indigo-50 text-slate-700">
 						<tr>
 							<th className="px-3 py-2" scope="col">
 								{t("Row")}
@@ -234,6 +243,9 @@ export default function WorkspaceTableRows({
 	const [inputValues, setInputValues] = useState<
 		Record<string, string | boolean>
 	>({});
+	const [editorOpen, setEditorOpen] = useState(false);
+	const editorHeading = useRef<HTMLHeadingElement>(null);
+	const addRowButton = useRef<HTMLButtonElement>(null);
 	const [editingRowId, setEditingRowId] = useState<string | null>(null);
 	const [rowSort, setRowSort] = useState<RowSort | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -259,6 +271,10 @@ export default function WorkspaceTableRows({
 	} | null>(null);
 	const requestId = useRef(0);
 	const csvSelectionId = useRef(0);
+
+	useEffect(() => {
+		if (editorOpen) editorHeading.current?.focus();
+	}, [editorOpen]);
 
 	const loadRows = useCallback(async () => {
 		const currentRequestId = ++requestId.current;
@@ -639,6 +655,7 @@ export default function WorkspaceTableRows({
 			setStatus("ready");
 			setInputValues({});
 			setEditingRowId(null);
+			setEditorOpen(false);
 			setFeedback({
 				kind: "success",
 				message: isEditing ? "Row updated." : "Row created.",
@@ -671,19 +688,19 @@ export default function WorkspaceTableRows({
 		}
 		setInputValues(values);
 		setEditingRowId(row.id);
+		setEditorOpen(true);
 		setFeedback(null);
 	}
 
 	function cancelEdit() {
+		setEditorOpen(false);
+		addRowButton.current?.focus();
 		setEditingRowId(null);
 		setInputValues({});
 		setFeedback(null);
 	}
 
 	async function deleteRow(rowId: string) {
-		if (!window.confirm(t("Delete this row? This action cannot be undone.")))
-			return;
-
 		setDeletingRowId(rowId);
 		setFeedback(null);
 		try {
@@ -753,9 +770,147 @@ export default function WorkspaceTableRows({
 
 	return (
 		<section aria-labelledby="workspace-table-rows-heading" className="mt-5">
-			<h4 className="font-medium" id="workspace-table-rows-heading">
-				{t("Rows")}
-			</h4>
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h4
+					className="text-base font-semibold"
+					id="workspace-table-rows-heading"
+				>
+					{t("Spreadsheet data")}
+				</h4>
+				<button
+					className="sheet-primary"
+					aria-expanded={editorOpen}
+					disabled={
+						status !== "ready" ||
+						submitting ||
+						deletingRowId !== null ||
+						csvImporting
+					}
+					onClick={() => {
+						if (editorOpen) {
+							cancelEdit();
+						} else {
+							setFeedback(null);
+							setEditorOpen(true);
+						}
+					}}
+					ref={addRowButton}
+					type="button"
+				>
+					{editorOpen ? t("Close row editor") : t("Add a row")}
+				</button>
+			</div>
+			{editorOpen ? (
+				<form className="sheet-panel mt-4 space-y-3" onSubmit={saveRow}>
+					<h5 className="font-semibold" ref={editorHeading} tabIndex={-1}>
+						{editingRowId ? t("Edit row") : t("Add a row")}
+					</h5>
+					<div className="grid gap-3 sm:grid-cols-2">
+						{getWritableColumns(columns).map((column) => (
+							<div className="space-y-1" key={column.id}>
+								<label
+									className="block text-sm font-medium"
+									htmlFor={`row-${column.id}`}
+								>
+									{column.name}
+								</label>
+								{column.type === "BOOLEAN" ? (
+									<input
+										checked={inputValues[column.id] === true}
+										className="h-5 w-5 rounded border-slate-200 accent-indigo-600"
+										disabled={
+											status === "loading" ||
+											submitting ||
+											deletingRowId !== null ||
+											csvImporting
+										}
+										id={`row-${column.id}`}
+										onChange={(event) =>
+											setInputValues((current) => ({
+												...current,
+												[column.id]: event.target.checked,
+											}))
+										}
+										type="checkbox"
+									/>
+								) : (
+									<input
+										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										disabled={
+											status === "loading" ||
+											submitting ||
+											deletingRowId !== null ||
+											csvImporting
+										}
+										id={`row-${column.id}`}
+										step={column.type === "NUMBER" ? "any" : undefined}
+										onChange={(event) =>
+											setInputValues((current) => ({
+												...current,
+												[column.id]: event.target.value,
+											}))
+										}
+										placeholder={
+											column.type === "TEXT" ? t("Optional text") : undefined
+										}
+										type={
+											column.type === "NUMBER"
+												? "number"
+												: column.type === "DATE"
+													? "date"
+													: "text"
+										}
+										value={
+											typeof inputValues[column.id] === "string"
+												? String(inputValues[column.id])
+												: ""
+										}
+									/>
+								)}
+							</div>
+						))}
+					</div>
+					<button
+						className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
+						disabled={
+							status !== "ready" ||
+							submitting ||
+							deletingRowId !== null ||
+							csvImporting
+						}
+						type="submit"
+					>
+						{submitting
+							? editingRowId
+								? t("Saving row…")
+								: t("Creating row…")
+							: editingRowId
+								? t("Save row")
+								: t("Create row")}
+					</button>
+					<button
+						className="rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold disabled:opacity-60"
+						disabled={submitting || deletingRowId !== null || csvImporting}
+						onClick={cancelEdit}
+						type="button"
+					>
+						{t("Cancel")}
+					</button>
+				</form>
+			) : null}
+			{feedback ? (
+				<p
+					className={
+						feedback.kind === "error"
+							? "text-sm text-rose-700"
+							: "text-sm text-emerald-700"
+					}
+					role={feedback.kind === "error" ? "alert" : "status"}
+				>
+					{t(feedback.message)}
+				</p>
+			) : null}
+
 			{status === "loading" ? (
 				<p className="mt-3 text-sm text-slate-600" role="status">
 					{t("Loading rows…")}
@@ -776,26 +931,16 @@ export default function WorkspaceTableRows({
 					</button>
 				</div>
 			) : rows.length === 0 ? (
-				<p className="mt-3 text-sm text-slate-600" role="status">
-					{t("This table has no rows yet.")}
+				<p
+					className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600"
+					role="status"
+				>
+					{t(
+						"Your first row goes here. Add it above or import rows from a CSV file.",
+					)}
 				</p>
 			) : (
 				<div className="mt-3 space-y-3">
-					<div className="flex justify-end">
-						<button
-							className="rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-60"
-							disabled={displayedRows.length === 0}
-							onClick={downloadCsv}
-							type="button"
-						>
-							{t("Export visible rows as CSV")}
-						</button>
-					</div>
-					{exportFeedback ? (
-						<p className="text-sm text-slate-600" role="status">
-							{t(exportFeedback)}
-						</p>
-					) : null}
 					{columns.some((column) => column.type === "TEXT") ? (
 						<div className="flex flex-col gap-2 sm:flex-row sm:items-end">
 							<div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -823,113 +968,120 @@ export default function WorkspaceTableRows({
 						</div>
 					) : null}
 					{typedFilterColumns.length > 0 ? (
-						<div className="space-y-2">
-							<form
-								className="flex flex-col gap-2 sm:flex-row sm:items-end"
-								onSubmit={applyTypedFilter}
-							>
-								<div className="flex min-w-0 flex-1 flex-col gap-1">
-									<label
-										className="text-sm font-medium"
-										htmlFor="typed-filter-column"
-									>
-										{t("Filter by column")}
-									</label>
-									<select
-										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-										id="typed-filter-column"
-										onChange={(event) => {
-											setTypedFilterColumnId(event.target.value);
-											setTypedFilterInput("");
-											setFilterFeedback(null);
-										}}
-										value={typedFilterColumnId}
-									>
-										<option value="">{t("Choose a column")}</option>
-										{typedFilterColumns.map((column) => (
-											<option key={column.id} value={column.id}>
-												{column.name} ({column.type.toLowerCase()})
-											</option>
-										))}
-									</select>
-								</div>
-								{typedFilterColumn ? (
+						<details className="rounded-xl border border-slate-200">
+							<summary className="sheet-disclosure">
+								{activeTypedFilter
+									? t("Column filter active")
+									: t("Filter by column")}
+							</summary>
+							<div className="space-y-2 border-t border-slate-200 p-3">
+								<form
+									className="flex flex-col gap-2 sm:flex-row sm:items-end"
+									onSubmit={applyTypedFilter}
+								>
 									<div className="flex min-w-0 flex-1 flex-col gap-1">
 										<label
 											className="text-sm font-medium"
-											htmlFor="typed-filter-value"
+											htmlFor="typed-filter-column"
 										>
-											{t("Match value")}
+											{t("Filter by column")}
 										</label>
-										{typedFilterColumn.type === "BOOLEAN" ? (
-											<select
-												className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-												id="typed-filter-value"
-												onChange={(event) =>
-													setTypedFilterInput(event.target.value)
-												}
-												value={typedFilterInput}
+										<select
+											className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+											id="typed-filter-column"
+											onChange={(event) => {
+												setTypedFilterColumnId(event.target.value);
+												setTypedFilterInput("");
+												setFilterFeedback(null);
+											}}
+											value={typedFilterColumnId}
+										>
+											<option value="">{t("Choose a column")}</option>
+											{typedFilterColumns.map((column) => (
+												<option key={column.id} value={column.id}>
+													{column.name} ({column.type.toLowerCase()})
+												</option>
+											))}
+										</select>
+									</div>
+									{typedFilterColumn ? (
+										<div className="flex min-w-0 flex-1 flex-col gap-1">
+											<label
+												className="text-sm font-medium"
+												htmlFor="typed-filter-value"
 											>
-												<option value="">{t("Choose true or false")}</option>
-												<option value="true">{t("True")}</option>
-												<option value="false">{t("False")}</option>
-											</select>
-										) : (
-											<input
-												className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-												id="typed-filter-value"
-												onChange={(event) =>
-													setTypedFilterInput(event.target.value)
-												}
-												step={
-													typedFilterColumn.type === "NUMBER"
-														? "any"
-														: undefined
-												}
-												type={
-													typedFilterColumn.type === "NUMBER"
-														? "number"
-														: "date"
-												}
-												value={typedFilterInput}
-											/>
-										)}
+												{t("Match value")}
+											</label>
+											{typedFilterColumn.type === "BOOLEAN" ? (
+												<select
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+													id="typed-filter-value"
+													onChange={(event) =>
+														setTypedFilterInput(event.target.value)
+													}
+													value={typedFilterInput}
+												>
+													<option value="">{t("Choose true or false")}</option>
+													<option value="true">{t("True")}</option>
+													<option value="false">{t("False")}</option>
+												</select>
+											) : (
+												<input
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+													id="typed-filter-value"
+													onChange={(event) =>
+														setTypedFilterInput(event.target.value)
+													}
+													step={
+														typedFilterColumn.type === "NUMBER"
+															? "any"
+															: undefined
+													}
+													type={
+														typedFilterColumn.type === "NUMBER"
+															? "number"
+															: "date"
+													}
+													value={typedFilterInput}
+												/>
+											)}
+										</div>
+									) : null}
+									<button
+										className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+										disabled={!typedFilterColumn}
+										type="submit"
+									>
+										{t("Apply filter")}
+									</button>
+								</form>
+								{activeTypedFilter ? (
+									<div className="flex flex-wrap items-center gap-3">
+										<p className="text-sm text-slate-600" role="status">
+											{t("Typed filter active on")}{" "}
+											{
+												columns.find(
+													(column) => column.id === activeTypedFilter.columnId,
+												)?.name
+											}
+											.
+										</p>
+										<button
+											className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+											onClick={clearTypedFilter}
+											type="button"
+										>
+											{t("Clear typed filter")}
+										</button>
 									</div>
 								) : null}
-								<button
-									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
-									disabled={!typedFilterColumn}
-									type="submit"
-								>
-									{t("Apply filter")}
-								</button>
-							</form>
-							{activeTypedFilter ? (
-								<div className="flex flex-wrap items-center gap-3">
-									<p className="text-sm text-slate-600" role="status">
-										{t("Typed filter active on")}{" "}
-										{
-											columns.find(
-												(column) => column.id === activeTypedFilter.columnId,
-											)?.name
-										}
-										.
+								{filterFeedback ? (
+									<p className="text-sm text-rose-700" role="alert">
+										{t(filterFeedback)}
 									</p>
-									<button
-										className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-										onClick={clearTypedFilter}
-										type="button"
-									>
-										{t("Clear typed filter")}
-									</button>
-								</div>
-							) : null}
-							{filterFeedback ? (
-								<p className="text-sm text-rose-700" role="alert">
-									{t(filterFeedback)}
-								</p>
-							) : null}
-						</div>
+								) : null}
+							</div>
+						</details>
 					) : null}
 					{numericChartColumns.length > 0 ? (
 						<div className="grid gap-3 sm:grid-cols-3 sm:items-end">
@@ -1008,7 +1160,7 @@ export default function WorkspaceTableRows({
 							{t("No rows match these filters.")}
 						</p>
 					) : (
-						<div className="overflow-x-auto rounded-lg border border-slate-200">
+						<div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-200">
 							{rowSort ? (
 								<div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-2">
 									<p aria-live="polite" className="sr-only">
@@ -1036,7 +1188,7 @@ export default function WorkspaceTableRows({
 								<caption className="sr-only">
 									{t("Rows in the selected table")}
 								</caption>
-								<thead className="bg-slate-100 text-slate-700">
+								<thead className="sticky top-0 z-10 bg-indigo-50 text-slate-700">
 									<tr>
 										{columns.map((column) => {
 											const isSorted = rowSort?.columnId === column.id;
@@ -1053,17 +1205,19 @@ export default function WorkspaceTableRows({
 														onClick={() => toggleSort(column.id)}
 														type="button"
 													>
-														{column.name}{" "}
-														<span className="text-xs">
-															({column.type}
-															{isFormulaColumn(column)
-																? " · Formula · read-only"
-																: ""}
-															)
+														<span>
+															<span className="block font-semibold">
+																{column.name}
+															</span>
+															<span className="block text-xs text-slate-600">
+																{isFormulaColumn(column)
+																	? t("Formula column")
+																	: t(columnTypeLabels[column.type])}
+															</span>
 														</span>
 														<span aria-hidden="true">
 															{isSorted
-																? rowSort.direction === t("ascending")
+																? rowSort.direction === "ascending"
 																	? "↑"
 																	: "↓"
 																: "↕"}
@@ -1072,16 +1226,25 @@ export default function WorkspaceTableRows({
 												</th>
 											);
 										})}
-										<th className="px-3 py-2 font-medium" scope="col">
+										<th
+											className="w-px whitespace-nowrap px-3 py-2 font-medium"
+											scope="col"
+										>
 											{t("Actions")}
 										</th>
 									</tr>
 								</thead>
 								<tbody className="divide-y divide-slate-200">
 									{displayedRows.map((row, rowIndex) => (
-										<tr key={row.id}>
+										<tr
+											className="odd:bg-white even:bg-slate-50/70 hover:bg-indigo-50"
+											key={row.id}
+										>
 											{columns.map((column) => (
-												<td className="px-3 py-2" key={column.id}>
+												<td
+													className="min-w-28 max-w-80 break-words border-r border-slate-100 px-4 py-3"
+													key={column.id}
+												>
 													{row.formulaErrors?.[column.id] ? (
 														<span
 															aria-label={`${t("formula error")}: ${t(row.formulaErrors[column.id])}`}
@@ -1096,11 +1259,12 @@ export default function WorkspaceTableRows({
 												</td>
 											))}
 											<td className="px-3 py-2">
-												<div className="flex flex-wrap gap-2">
+												<div className="flex gap-2 whitespace-nowrap">
 													<button
 														aria-label={`${t("Edit row")} ${rowIndex + 1}`}
 														className="rounded-lg border border-slate-200 px-3 py-1 text-sm disabled:opacity-60"
 														disabled={
+															editorOpen ||
 															submitting ||
 															deletingRowId !== null ||
 															csvImporting
@@ -1110,19 +1274,21 @@ export default function WorkspaceTableRows({
 													>
 														{t("Edit")}
 													</button>
-													<button
+													<DeleteAction
+														label="Delete row"
+														itemName={`${t("Row")} ${rowIndex + 1}`}
 														aria-label={`${t("Delete row")} ${rowIndex + 1}`}
-														className="rounded-lg border border-rose-400/60 px-3 py-1 text-sm text-rose-700 disabled:opacity-60"
+														className="danger-action"
 														disabled={
 															submitting ||
 															deletingRowId !== null ||
 															csvImporting
 														}
-														onClick={() => void deleteRow(row.id)}
-														type="button"
+														onConfirm={() => void deleteRow(row.id)}
 													>
+														<TrashIcon />
 														{t("Delete")}
-													</button>
+													</DeleteAction>
 												</div>
 											</td>
 										</tr>
@@ -1147,237 +1313,151 @@ export default function WorkspaceTableRows({
 				</div>
 			)}
 
-			<section
-				aria-labelledby="workspace-table-csv-import-heading"
-				className="mt-4 space-y-3"
-			>
-				<h5 className="font-medium" id="workspace-table-csv-import-heading">
-					{t("Import rows from CSV")}
-				</h5>
-				<div className="flex flex-col gap-1">
-					<label className="text-sm font-medium" htmlFor="table-row-csv-file">
-						{t("Choose a CSV file")}
-					</label>
-					<input
-						accept=".csv,text/csv"
-						className="block w-full max-w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-slate-100"
-						disabled={
-							status !== "ready" ||
-							submitting ||
-							deletingRowId !== null ||
-							csvImporting
-						}
-						id="table-row-csv-file"
-						aria-describedby="table-row-csv-help"
-						onChange={(event) => void selectCsvFile(event)}
-						type="file"
-					/>
-					<p className="text-xs text-slate-500" id="table-row-csv-help">
-						{t(
-							"CSV files up to 64 KiB with 1 to 100 data rows are supported. The file is read in this browser and sent only after confirmation.",
-						)}
-					</p>
-				</div>
-				{csvPreview ? (
-					<div className="space-y-3 rounded-lg border border-slate-200 p-3">
-						<p className="text-sm" role="status">
-							{t("Preview for")} {csvPreview.fileName}:{" "}
-							{csvPreview.preview.rows.length} {t("valid rows.")}
+			<details className="mt-2 rounded-xl border border-slate-200">
+				<summary className="sheet-disclosure">{t("CSV files")}</summary>
+				<div className="space-y-3 border-t border-slate-200 p-4">
+					<h5 className="font-semibold">{t("Import rows from CSV")}</h5>
+					<div className="flex flex-col gap-1">
+						<label className="text-sm font-medium" htmlFor="table-row-csv-file">
+							{t("Choose a CSV file")}
+						</label>
+						<input
+							accept=".csv,text/csv"
+							className="block w-full max-w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-slate-100"
+							disabled={
+								status !== "ready" ||
+								submitting ||
+								deletingRowId !== null ||
+								csvImporting
+							}
+							id="table-row-csv-file"
+							aria-describedby="table-row-csv-help"
+							onChange={(event) => void selectCsvFile(event)}
+							type="file"
+						/>
+						<p className="text-xs text-slate-500" id="table-row-csv-help">
+							{t(
+								"CSV files up to 64 KiB with 1 to 100 data rows are supported. The file is read in this browser and sent only after confirmation.",
+							)}
 						</p>
-						{csvPreview.preview.errors.length > 0 ? (
-							<ul
-								className="list-inside list-disc space-y-1 text-sm text-rose-700"
-								role="alert"
-							>
-								{csvPreview.preview.errors.map((error) => (
-									<li key={error}>{t(error)}</li>
-								))}
-							</ul>
-						) : null}
-						{csvPreview.preview.rows.length > 0 ? (
-							<div className="space-y-2">
-								<p className="text-xs text-slate-500">
-									{t("Previewing the first")}{" "}
-									{Math.min(5, csvPreview.preview.rows.length)} {t("of")}{" "}
-									{csvPreview.preview.rows.length} {t("rows.")}
-								</p>
-								<div className="overflow-x-auto rounded-lg border border-slate-200">
-									<table className="min-w-full text-left text-sm">
-										<caption className="sr-only">
-											{t("CSV import preview")}
-										</caption>
-										<thead className="bg-slate-100 text-slate-700">
-											<tr>
-												{columns.map((column) => (
-													<th className="px-3 py-2" key={column.id} scope="col">
-														{column.name}
-													</th>
-												))}
-											</tr>
-										</thead>
-										<tbody className="divide-y divide-slate-200">
-											{csvPreview.preview.rows.slice(0, 5).map((row) => (
-												<tr key={`csv-preview-${row.rowNumber}`}>
+					</div>
+					{csvPreview ? (
+						<div className="space-y-3 rounded-lg border border-slate-200 p-3">
+							<p className="text-sm" role="status">
+								{t("Preview for")} {csvPreview.fileName}:{" "}
+								{csvPreview.preview.rows.length} {t("valid rows.")}
+							</p>
+							{csvPreview.preview.errors.length > 0 ? (
+								<ul
+									className="list-inside list-disc space-y-1 text-sm text-rose-700"
+									role="alert"
+								>
+									{csvPreview.preview.errors.map((error) => (
+										<li key={error}>{t(error)}</li>
+									))}
+								</ul>
+							) : null}
+							{csvPreview.preview.rows.length > 0 ? (
+								<div className="space-y-2">
+									<p className="text-xs text-slate-500">
+										{t("Previewing the first")}{" "}
+										{Math.min(5, csvPreview.preview.rows.length)} {t("of")}{" "}
+										{csvPreview.preview.rows.length} {t("rows.")}
+									</p>
+									<div className="overflow-x-auto rounded-lg border border-slate-200">
+										<table className="min-w-full text-left text-sm">
+											<caption className="sr-only">
+												{t("CSV import preview")}
+											</caption>
+											<thead className="bg-slate-100 text-slate-700">
+												<tr>
 													{columns.map((column) => (
-														<td className="max-w-64 px-3 py-2" key={column.id}>
-															{row.values[column.id] === undefined
-																? "—"
-																: String(row.values[column.id])}
-														</td>
+														<th
+															className="px-3 py-2"
+															key={column.id}
+															scope="col"
+														>
+															{column.name}
+														</th>
 													))}
 												</tr>
-											))}
-										</tbody>
-									</table>
+											</thead>
+											<tbody className="divide-y divide-slate-200">
+												{csvPreview.preview.rows.slice(0, 5).map((row) => (
+													<tr key={`csv-preview-${row.rowNumber}`}>
+														{columns.map((column) => (
+															<td
+																className="max-w-64 px-3 py-2"
+																key={column.id}
+															>
+																{row.values[column.id] === undefined
+																	? "—"
+																	: String(row.values[column.id])}
+															</td>
+														))}
+													</tr>
+												))}
+											</tbody>
+										</table>
+									</div>
 								</div>
+							) : null}
+							<div className="flex flex-wrap gap-2">
+								<button
+									className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+									disabled={csvImporting}
+									onClick={() => {
+										csvSelectionId.current += 1;
+										setCsvPreview(null);
+									}}
+									type="button"
+								>
+									{t("Clear preview")}
+								</button>
+								<button
+									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+									disabled={
+										csvImporting ||
+										csvPreview.preview.errors.length > 0 ||
+										csvPreview.preview.rows.length === 0
+									}
+									onClick={() => void importCsvRows()}
+									type="button"
+								>
+									{csvImporting
+										? t("Importing rows…")
+										: csvPreview.preview.rows.length === 1
+											? t("Import 1 row")
+											: t("Import {count} rows").replace(
+													"{count}",
+													String(csvPreview.preview.rows.length),
+												)}
+								</button>
 							</div>
-						) : null}
-						<div className="flex flex-wrap gap-2">
-							<button
-								className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-								disabled={csvImporting}
-								onClick={() => {
-									csvSelectionId.current += 1;
-									setCsvPreview(null);
-								}}
-								type="button"
-							>
-								{t("Clear preview")}
-							</button>
-							<button
-								className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
-								disabled={
-									csvImporting ||
-									csvPreview.preview.errors.length > 0 ||
-									csvPreview.preview.rows.length === 0
-								}
-								onClick={() => void importCsvRows()}
-								type="button"
-							>
-								{csvImporting
-									? t("Importing rows…")
-									: `Import ${csvPreview.preview.rows.length} rows`}
-							</button>
 						</div>
+					) : null}
+					{csvImportFeedback ? (
+						<p className="text-sm text-slate-600" role="status">
+							{t(csvImportFeedback)}
+						</p>
+					) : null}
+					<div className="border-t border-slate-200 pt-3">
+						<button
+							className="rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-60"
+							disabled={status !== "ready" || displayedRows.length === 0}
+							onClick={downloadCsv}
+							type="button"
+						>
+							{t("Export visible rows as CSV")}
+						</button>
 					</div>
-				) : null}
-				{csvImportFeedback ? (
-					<p className="text-sm text-slate-600" role="status">
-						{t(csvImportFeedback)}
-					</p>
-				) : null}
-			</section>
-
-			<form className="mt-4 space-y-3" onSubmit={saveRow}>
-				<h5 className="font-medium">
-					{editingRowId ? t("Edit row") : t("Add a row")}
-				</h5>
-				<div className="grid gap-3 sm:grid-cols-2">
-					{getWritableColumns(columns).map((column) => (
-						<div className="space-y-1" key={column.id}>
-							<label
-								className="block text-sm font-medium"
-								htmlFor={`row-${column.id}`}
-							>
-								{column.name}
-							</label>
-							{column.type === "BOOLEAN" ? (
-								<input
-									checked={inputValues[column.id] === true}
-									className="h-5 w-5 rounded border-slate-200 accent-indigo-600"
-									disabled={
-										status === "loading" ||
-										submitting ||
-										deletingRowId !== null ||
-										csvImporting
-									}
-									id={`row-${column.id}`}
-									onChange={(event) =>
-										setInputValues((current) => ({
-											...current,
-											[column.id]: event.target.checked,
-										}))
-									}
-									type="checkbox"
-								/>
-							) : (
-								<input
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-									disabled={
-										status === "loading" ||
-										submitting ||
-										deletingRowId !== null ||
-										csvImporting
-									}
-									id={`row-${column.id}`}
-									step={column.type === "NUMBER" ? "any" : undefined}
-									onChange={(event) =>
-										setInputValues((current) => ({
-											...current,
-											[column.id]: event.target.value,
-										}))
-									}
-									placeholder={
-										column.type === "TEXT" ? t("Optional text") : undefined
-									}
-									type={
-										column.type === "NUMBER"
-											? "number"
-											: column.type === "DATE"
-												? "date"
-												: "text"
-									}
-									value={
-										typeof inputValues[column.id] === "string"
-											? String(inputValues[column.id])
-											: ""
-									}
-								/>
-							)}
-						</div>
-					))}
+					{exportFeedback ? (
+						<p className="text-sm text-slate-600" role="status">
+							{t(exportFeedback)}
+						</p>
+					) : null}
 				</div>
-				{feedback ? (
-					<p
-						className={
-							feedback.kind === "error"
-								? "text-sm text-rose-700"
-								: "text-sm text-emerald-700"
-						}
-						role={feedback.kind === "error" ? "alert" : "status"}
-					>
-						{t(feedback.message)}
-					</p>
-				) : null}
-				<button
-					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
-					disabled={
-						status !== "ready" ||
-						submitting ||
-						deletingRowId !== null ||
-						csvImporting
-					}
-					type="submit"
-				>
-					{submitting
-						? editingRowId
-							? t("Saving row…")
-							: t("Creating row…")
-						: editingRowId
-							? t("Save row")
-							: t("Create row")}
-				</button>
-				{editingRowId ? (
-					<button
-						className="rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold disabled:opacity-60"
-						disabled={submitting || deletingRowId !== null || csvImporting}
-						onClick={cancelEdit}
-						type="button"
-					>
-						{t("Cancel edit")}
-					</button>
-				) : null}
-			</form>
+			</details>
 		</section>
 	);
 }

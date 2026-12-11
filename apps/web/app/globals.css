@@ -12,11 +12,118 @@ html {
 body {
 	min-height: 100vh;
 	margin: 0;
-	background: #f4f6fb;
+	background: #f6f7fb;
 	color: #0f172a;
 }
 
 ::selection {
 	background: #c7d2fe;
 	color: #1e1b4b;
+}
+
+button:not(:disabled),
+summary {
+	cursor: pointer;
+}
+
+:where(button, summary, input, select, textarea):focus-visible {
+	outline: 2px solid var(--color-indigo-500);
+	outline-offset: 2px;
+}
+
+@layer components {
+	.danger-action {
+		display: inline-flex;
+		min-height: 2rem;
+		align-items: center;
+		justify-content: center;
+		gap: 0.375rem;
+		border: 1px solid transparent;
+		border-radius: 0.5rem;
+		padding: 0.25rem 0.5rem;
+		color: var(--color-rose-700);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+
+	.danger-action:disabled {
+		opacity: 0.5;
+	}
+
+	.danger-action:hover:where(:not(:disabled)) {
+		border-color: var(--color-rose-200);
+		background: var(--color-rose-50);
+	}
+
+	.sheet-control {
+		min-height: 2.5rem;
+		border: 1px solid var(--color-slate-200);
+		border-radius: 0.5rem;
+		background: white;
+		padding: 0.5rem 0.75rem;
+		color: var(--color-slate-700);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+
+	.sheet-control:hover:where(:not(:disabled)) {
+		border-color: var(--color-indigo-300);
+		background: var(--color-indigo-50);
+	}
+
+	.sheet-primary {
+		min-height: 2.5rem;
+		border-radius: 0.5rem;
+		background: var(--color-indigo-600);
+		padding: 0.5rem 1rem;
+		color: white;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	.sheet-primary:hover:where(:not(:disabled)) {
+		background: var(--color-indigo-700);
+	}
+
+	.sheet-control:disabled,
+	.sheet-primary:disabled {
+		opacity: 0.5;
+	}
+
+	.sheet-panel {
+		border: 1px solid var(--color-slate-200);
+		border-radius: 0.75rem;
+		background: var(--color-slate-50);
+		padding: 1rem;
+	}
+
+	.sheet-disclosure {
+		display: flex;
+		min-height: 2.75rem;
+		list-style: none;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		border-radius: 0.5rem;
+		padding: 0.5rem 0.75rem;
+		color: var(--color-slate-700);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	.sheet-disclosure:hover {
+		background: var(--color-indigo-50);
+	}
+
+	.sheet-disclosure::after {
+		content: "＋";
+	}
+
+	details[open] > .sheet-disclosure::after {
+		content: "−";
+	}
+
+	.sheet-disclosure::-webkit-details-marker {
+		display: none;
+	}
 }

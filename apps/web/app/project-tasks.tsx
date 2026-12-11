@@ -8,6 +8,8 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "./locale";
+import DeleteAction from "./delete-action";
+import TrashIcon from "./trash-icon";
 
 interface Task {
 	id: string;
@@ -511,11 +513,6 @@ export default function ProjectTasks({
 	async function deleteTask() {
 		if (taskDetailState.status !== "ready") return;
 
-		const confirmed = window.confirm(
-			`${t("Permanently delete")} "${taskDetailState.task.title}"? ${t("This cannot be undone.")}`,
-		);
-		if (!confirmed) return;
-
 		setDeleting(true);
 		setDeleteFeedback(null);
 		setStatusFeedback(null);
@@ -863,16 +860,19 @@ export default function ProjectTasks({
 								>
 									{updating ? t("Saving…") : t("Save task")}
 								</button>
-								<button
-									className="rounded-lg border border-rose-700 px-4 py-3 text-sm font-semibold text-rose-700 disabled:opacity-60"
+								<DeleteAction
+									label="Delete task"
+									itemName={taskDetailState.task.title}
+									key={taskDetailState.task.id}
+									className="danger-action border-rose-200 px-4 py-3"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
-									onClick={() => void deleteTask()}
-									type="button"
+									onConfirm={() => void deleteTask()}
 								>
+									<TrashIcon />
 									{deleting ? t("Deleting…") : t("Delete task")}
-								</button>
+								</DeleteAction>
 							</div>
 						</form>
 					) : null}

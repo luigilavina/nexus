@@ -78,13 +78,10 @@ export default function WorkspaceAssistant({
 
 	return (
 		<div className="space-y-6">
-			<header className="flex flex-wrap items-start justify-between gap-4">
+			<header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
 				<div>
-					<p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
-						{t("Workspace assistant")}
-					</p>
-					<h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
-						{t("Read-only summary")}
+					<h2 className="text-xl font-semibold tracking-tight text-slate-900">
+						{t("Workspace summary")}
 					</h2>
 					<p className="mt-2 text-sm text-slate-500">
 						{t("A read-only snapshot of the selected workspace's tasks.")}

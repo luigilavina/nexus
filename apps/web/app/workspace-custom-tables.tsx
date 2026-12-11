@@ -8,6 +8,8 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "./locale";
+import DeleteAction from "./delete-action";
+import TrashIcon from "./trash-icon";
 import {
 	getFormulaReferenceColumns,
 	insertFormulaReference,
@@ -205,7 +207,10 @@ export default function WorkspaceCustomTables({
 	const [columnSubmitting, setColumnSubmitting] = useState(false);
 	const [columnFeedback, setColumnFeedback] = useState<Feedback | null>(null);
 	const [name, setName] = useState("");
+	const [creatingTable, setCreatingTable] = useState(false);
+	const tableNameInput = useRef<HTMLInputElement>(null);
 	const [submitting, setSubmitting] = useState(false);
+	const [deletingTable, setDeletingTable] = useState(false);
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
 	const requestId = useRef(0);
 	const columnsRequestId = useRef(0);
@@ -233,7 +238,13 @@ export default function WorkspaceCustomTables({
 			}
 			if (currentRequestId !== requestId.current) return;
 
-			setTables([...payload].sort(compareTables));
+			const sortedTables = [...payload].sort(compareTables);
+			setTables(sortedTables);
+			setSelectedTableId((current) =>
+				sortedTables.some((table) => table.id === current)
+					? current
+					: (sortedTables[0]?.id ?? ""),
+			);
 			setStatus("ready");
 		} catch {
 			if (currentRequestId === requestId.current) setStatus("error");
@@ -301,6 +312,19 @@ export default function WorkspaceCustomTables({
 		void loadColumns();
 	}, [loadColumns]);
 
+	useEffect(() => {
+		if (creatingTable) tableNameInput.current?.focus();
+	}, [creatingTable]);
+
+	function selectTable(tableId: string) {
+		if (tableId === selectedTableId) return;
+		columnsRequestId.current += 1;
+		setColumns([]);
+		setColumnsStatus("loading");
+		setColumnFeedback(null);
+		setSelectedTableId(tableId);
+	}
+
 	async function createTable(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const trimmedName = name.trim();
@@ -367,6 +391,8 @@ export default function WorkspaceCustomTables({
 			setTables((current) => [...current, payload].sort(compareTables));
 			setStatus("ready");
 			setName("");
+			setCreatingTable(false);
+			selectTable(payload.id);
 			setFeedback({ kind: "success", message: "Table created." });
 		} catch {
 			setFeedback({
@@ -587,322 +613,451 @@ export default function WorkspaceCustomTables({
 		await updateFormula(editingFormulaColumnId, formula);
 	}
 
+	async function deleteTable(table: CustomTable) {
+		if (submitting || deletingTable || columnSubmitting) return;
+
+		setDeletingTable(true);
+		setFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/tables/${table.id}`,
+				{ method: "DELETE", credentials: "include" },
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status !== 204)
+				throw new Error("Spreadsheet deletion not confirmed.");
+
+			requestId.current += 1;
+			const remainingTables = tables.filter(({ id }) => id !== table.id);
+			setTables(remainingTables);
+			selectTable(remainingTables[0]?.id ?? "");
+			setFeedback({ kind: "success", message: "Spreadsheet deleted." });
+		} catch {
+			await loadTables();
+			setFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the spreadsheet was deleted. Check the list before trying again.",
+			});
+		} finally {
+			setDeletingTable(false);
+		}
+	}
+
+	const selectedTable = tables.find((table) => table.id === selectedTableId);
+	const needsColumns = columnsStatus === "ready" && columns.length === 0;
+	const canCreateTable =
+		status === "ready" && !columnSubmitting && !deletingTable;
+
 	return (
 		<section
 			aria-labelledby="workspace-tables-heading"
-			className="rounded-lg border border-slate-200 bg-white p-4"
+			className="min-w-0 space-y-4"
 		>
-			<h2 className="font-medium" id="workspace-tables-heading">
-				{t("Workspace tables")}
-			</h2>
+			<div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+				<div className="min-w-0">
+					<h2
+						className="text-xl font-semibold tracking-tight"
+						id="workspace-tables-heading"
+					>
+						{t("Your spreadsheets")}
+					</h2>
+					<p className="mt-1 text-sm text-slate-600">
+						{t("Organize lists and numbers in one place.")}
+					</p>
+				</div>
+				{status === "ready" && tables.length > 0 ? (
+					<div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+						<label className="min-w-0 flex-1 space-y-1 text-sm font-medium">
+							<span className="block text-xs text-slate-600">
+								{t("Open spreadsheet")}
+							</span>
+							<select
+								className="sheet-control w-full max-w-72 font-semibold"
+								id="workspace-table-select"
+								value={selectedTableId}
+								disabled={submitting || columnSubmitting || deletingTable}
+								onChange={(event) => selectTable(event.target.value)}
+							>
+								{tables.map((table) => (
+									<option key={table.id} value={table.id}>
+										{table.name}
+									</option>
+								))}
+							</select>
+						</label>
+						<button
+							className="sheet-control"
+							aria-expanded={creatingTable}
+							disabled={!canCreateTable || submitting}
+							onClick={() => {
+								setFeedback(null);
+								setCreatingTable(!creatingTable);
+							}}
+							type="button"
+						>
+							{t("New spreadsheet")}
+						</button>
+					</div>
+				) : null}
+			</div>
 			{status === "loading" ? (
-				<p className="mt-3 text-sm text-slate-600" role="status">
-					{t("Loading tables…")}
+				<p className="sheet-panel text-sm text-slate-600" role="status">
+					{t("Loading tables?")}
 				</p>
-			) : status === "error" ? (
-				<div className="mt-3 space-y-3" role="alert">
+			) : null}
+			{status === "error" ? (
+				<div className="sheet-panel space-y-3" role="alert">
 					<p className="text-sm text-rose-700">
 						{t(
 							"Nexus could not load these tables. Check workspace access or your connection, then try again.",
 						)}
 					</p>
 					<button
-						className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+						className="sheet-control"
 						onClick={() => void loadTables()}
 						type="button"
 					>
 						{t("Try again")}
 					</button>
 				</div>
-			) : tables.length === 0 ? (
-				<p className="mt-3 text-sm text-slate-600" role="status">
-					{t("This workspace has no tables yet.")}
-				</p>
-			) : (
-				<ul
-					aria-label={t("Custom tables")}
-					className="mt-3 grid gap-2 sm:grid-cols-2"
-				>
-					{tables.map((table) => (
-						<li
-							className="rounded-lg border border-slate-200 px-4 py-3 text-sm"
-							key={table.id}
-						>
-							<button
-								aria-pressed={selectedTableId === table.id}
-								className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selectedTableId === table.id ? "font-semibold text-emerald-700" : ""}`}
-								disabled={columnSubmitting}
-								onClick={() => {
-									if (table.id !== selectedTableId) {
-										columnsRequestId.current += 1;
-										setColumns([]);
-										setColumnsStatus("loading");
-										setColumnFeedback(null);
-									}
-									setSelectedTableId(table.id);
-								}}
-								type="button"
-							>
-								{table.name}
-							</button>
-						</li>
-					))}
-				</ul>
-			)}
-
-			<form className="mt-4 space-y-3" onSubmit={createTable}>
-				<label className="sr-only" htmlFor="workspace-table-name">
-					{t("Table name")}
-				</label>
-				<input
-					className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-					disabled={status === "loading" || submitting}
-					id="workspace-table-name"
-					maxLength={100}
-					minLength={1}
-					onChange={(event) => setName(event.target.value)}
-					placeholder={t("Table name")}
-					required
-					value={name}
-				/>
-				{feedback ? (
-					<p
-						className={
-							feedback.kind === "error"
-								? "text-sm text-rose-700"
-								: "text-sm text-emerald-700"
-						}
-						role={feedback.kind === "error" ? "alert" : "status"}
-					>
-						{t(feedback.message)}
+			) : null}
+			{status === "ready" && tables.length === 0 && !creatingTable ? (
+				<div className="rounded-2xl border border-dashed border-indigo-200 bg-white px-5 py-10 text-center">
+					<h3 className="text-lg font-semibold">
+						{t("Create your first spreadsheet")}
+					</h3>
+					<p className="mx-auto mb-5 mt-2 max-w-md text-sm leading-6 text-slate-600">
+						{t(
+							"Start with a name, such as Monthly expenses. Then add columns and fill in your first row.",
+						)}
 					</p>
-				) : null}
-				<button
-					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
-					disabled={status === "loading" || submitting}
-					type="submit"
+					<button
+						className="sheet-primary"
+						onClick={() => setCreatingTable(true)}
+						type="button"
+					>
+						{t("New spreadsheet")}
+					</button>
+				</div>
+			) : null}
+			{creatingTable ? (
+				<form
+					className="sheet-panel flex flex-wrap items-end gap-2"
+					onSubmit={createTable}
 				>
-					{submitting ? t("Creating table…") : t("Create table")}
-				</button>
-			</form>
-
-			{selectedTableId ? (
+					<label className="min-w-0 flex-1 space-y-1 text-sm font-medium">
+						<span className="block">{t("Spreadsheet name")}</span>
+						<input
+							className="sheet-control w-full min-w-40"
+							disabled={!canCreateTable || submitting}
+							maxLength={100}
+							onChange={(event) => setName(event.target.value)}
+							placeholder={t("e.g. Monthly expenses")}
+							ref={tableNameInput}
+							required
+							value={name}
+						/>
+					</label>
+					<button
+						className="sheet-primary"
+						disabled={!canCreateTable || submitting}
+						type="submit"
+					>
+						{submitting ? t("Creating table?") : t("Create spreadsheet")}
+					</button>
+					<button
+						className="sheet-control"
+						disabled={submitting}
+						onClick={() => {
+							setCreatingTable(false);
+							setFeedback(null);
+							setName("");
+						}}
+						type="button"
+					>
+						{t("Cancel")}
+					</button>
+				</form>
+			) : null}
+			{feedback ? (
+				<p
+					className={
+						feedback.kind === "error"
+							? "text-sm text-rose-700"
+							: "text-sm text-emerald-700"
+					}
+					role={feedback.kind === "error" ? "alert" : "status"}
+				>
+					{t(feedback.message)}
+				</p>
+			) : null}
+			{status === "ready" && selectedTable ? (
 				<section
 					aria-labelledby="workspace-table-columns-heading"
-					className="mt-5 border-t border-slate-200 pt-4"
+					className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
 				>
-					<h3 className="font-medium" id="workspace-table-columns-heading">
-						{t("Columns for")}{" "}
-						{tables.find((table) => table.id === selectedTableId)?.name}
-					</h3>
-					{columnsStatus === "loading" ? (
-						<p className="mt-3 text-sm text-slate-600" role="status">
-							{t("Loading columns…")}
-						</p>
-					) : columnsStatus === "error" ? (
-						<div className="mt-3 space-y-3" role="alert">
-							<p className="text-sm text-rose-700">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<h3
+							className="break-words text-2xl font-semibold tracking-tight"
+							id="workspace-table-columns-heading"
+						>
+							{selectedTable.name}
+						</h3>
+						<DeleteAction
+							label="Delete spreadsheet"
+							itemName={selectedTable.name}
+							key={selectedTable.id}
+							consequence="This also permanently deletes all its columns and rows."
+							className="danger-action"
+							disabled={submitting || columnSubmitting || deletingTable}
+							onConfirm={() => void deleteTable(selectedTable)}
+						>
+							<TrashIcon />
+							{deletingTable ? t("Deleting…") : t("Delete spreadsheet")}
+						</DeleteAction>
+					</div>
+					<fieldset className="min-w-0" disabled={deletingTable}>
+						{needsColumns ? (
+							<p className="mt-2 text-sm leading-6 text-slate-600">
 								{t(
-									"Nexus could not load these columns. Check table access or your connection, then try again.",
+									"Add a column for each kind of information you want to track, such as Description or Amount.",
 								)}
 							</p>
-							<button
-								className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
-								onClick={() => void loadColumns()}
-								type="button"
-							>
-								{t("Try again")}
-							</button>
-						</div>
-					) : columnsStatus === "ready" && columns.length === 0 ? (
-						<p className="mt-3 text-sm text-slate-600" role="status">
-							{t("This table has no columns yet.")}
-						</p>
-					) : columnsStatus === "ready" ? (
-						<ul aria-label={t("Table columns")} className="mt-3 space-y-2">
-							{columns.map((column) => (
-								<li
-									className="space-y-3 rounded-lg border border-slate-200 px-4 py-3 text-sm"
-									key={column.id}
+						) : null}
+						{columnsStatus === "loading" ? (
+							<p className="mt-3 text-sm text-slate-600" role="status">
+								{t("Loading columns…")}
+							</p>
+						) : columnsStatus === "error" ? (
+							<div className="mt-3 space-y-3" role="alert">
+								<p className="text-sm text-rose-700">
+									{t(
+										"Nexus could not load these columns. Check table access or your connection, then try again.",
+									)}
+								</p>
+								<button
+									className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+									onClick={() => void loadColumns()}
+									type="button"
 								>
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="space-x-2">
-											<span>{column.name}</span>
-											<span className="text-slate-600">
-												{column.formula
-													? `${t(column.type)} · ${t("Formula column")} · ${t("read-only")}`
-													: column.type}
-											</span>
-										</div>
-										{column.formula ? (
-											<div className="flex flex-wrap gap-2">
-												<button
-													className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
-													disabled={columnSubmitting}
-													onClick={() => startFormulaEdit(column)}
-													type="button"
+									{t("Try again")}
+								</button>
+							</div>
+						) : null}
+						{columnsStatus === "ready" ? (
+							<details
+								key={`columns-${selectedTableId}`}
+								className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70"
+								open={needsColumns || undefined}
+							>
+								<summary className="sheet-disclosure">
+									{needsColumns ? t("Set up columns") : t("Manage columns")}
+								</summary>
+								<div className="px-3 pb-4 sm:px-4">
+									{columns.length > 0 ? (
+										<ul
+											aria-label={t("Table columns")}
+											className="mt-3 space-y-2"
+										>
+											{columns.map((column) => (
+												<li
+													className="space-y-3 rounded-lg border border-slate-200 px-4 py-3 text-sm"
+													key={column.id}
 												>
-													{t("Edit formula")}
-												</button>
-												<button
-													className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
-													disabled={columnSubmitting}
-													onClick={() => void updateFormula(column.id, null)}
-													type="button"
+													<div className="flex flex-wrap items-center justify-between gap-2">
+														<div className="space-x-2">
+															<span>{column.name}</span>
+															<span className="text-slate-600">
+																{column.formula
+																	? `${t(column.type)} · ${t("Formula column")} · ${t("read-only")}`
+																	: t(
+																			columnTypes.find(
+																				({ value }) => value === column.type,
+																			)?.label ?? column.type,
+																		)}
+															</span>
+														</div>
+														{column.formula ? (
+															<div className="flex flex-wrap gap-2">
+																<button
+																	className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
+																	disabled={columnSubmitting}
+																	onClick={() => startFormulaEdit(column)}
+																	type="button"
+																>
+																	{t("Edit formula")}
+																</button>
+																<button
+																	className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-60"
+																	disabled={columnSubmitting}
+																	onClick={() =>
+																		void updateFormula(column.id, null)
+																	}
+																	type="button"
+																>
+																	{t("Clear formula")}
+																</button>
+															</div>
+														) : null}
+													</div>
+													{editingFormulaColumnId === column.id ? (
+														<form className="space-y-3" onSubmit={saveFormula}>
+															<FormulaField
+																columns={columns}
+																disabled={columnSubmitting}
+																id={`formula-${column.id}`}
+																onChange={setFormulaDraft}
+																value={formulaDraft}
+															/>
+															<div className="flex flex-wrap gap-2">
+																<button
+																	className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-60"
+																	disabled={columnSubmitting}
+																	type="submit"
+																>
+																	{columnSubmitting
+																		? t("Saving formula…")
+																		: t("Save formula")}
+																</button>
+																<button
+																	className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-60"
+																	disabled={columnSubmitting}
+																	onClick={cancelFormulaEdit}
+																	type="button"
+																>
+																	{t("Cancel")}
+																</button>
+															</div>
+														</form>
+													) : null}
+												</li>
+											))}
+										</ul>
+									) : null}
+
+									<form className="mt-4 space-y-3" onSubmit={createColumn}>
+										<div className="grid gap-3 sm:grid-cols-3">
+											<div>
+												<label
+													className="mb-1 block text-xs font-semibold text-slate-600"
+													htmlFor="workspace-table-column-mode"
 												>
-													{t("Clear formula")}
-												</button>
+													{t("Column mode")}
+												</label>
+												<select
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm"
+													disabled={columnSubmitting}
+													id="workspace-table-column-mode"
+													onChange={(event) => {
+														const nextMode = event.target.value as
+															| "input"
+															| "formula";
+														setColumnMode(nextMode);
+														if (nextMode === "formula") setColumnType("NUMBER");
+													}}
+													value={columnMode}
+												>
+													<option value="input">{t("Input column")}</option>
+													<option value="formula">{t("Formula column")}</option>
+												</select>
 											</div>
-										) : null}
-									</div>
-									{editingFormulaColumnId === column.id ? (
-										<form className="space-y-3" onSubmit={saveFormula}>
+											<div>
+												<label
+													className="mb-1 block text-xs font-semibold text-slate-600"
+													htmlFor="workspace-table-column-name"
+												>
+													{t("Column name")}
+												</label>
+												<input
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+													disabled={columnSubmitting}
+													id="workspace-table-column-name"
+													maxLength={100}
+													minLength={1}
+													onChange={(event) =>
+														setColumnName(event.target.value)
+													}
+													placeholder={t("Column name")}
+													required
+													value={columnName}
+												/>
+											</div>
+											<div>
+												<label
+													className="mb-1 block text-xs font-semibold text-slate-600"
+													htmlFor="workspace-table-column-type"
+												>
+													{t("Column type")}
+												</label>
+												<select
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+													disabled={
+														columnSubmitting || columnMode === "formula"
+													}
+													id="workspace-table-column-type"
+													onChange={(event) =>
+														setColumnType(event.target.value as ColumnType)
+													}
+													value={columnType}
+												>
+													{columnTypes.map(({ value, label }) => (
+														<option key={value} value={value}>
+															{t(label)}
+														</option>
+													))}
+												</select>
+											</div>
+										</div>
+										{columnMode === "formula" ? (
 											<FormulaField
 												columns={columns}
 												disabled={columnSubmitting}
-												id={`formula-${column.id}`}
-												onChange={setFormulaDraft}
-												value={formulaDraft}
+												id="workspace-table-column-formula"
+												onChange={setColumnFormula}
+												value={columnFormula}
 											/>
-											<div className="flex flex-wrap gap-2">
-												<button
-													className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-60"
-													disabled={columnSubmitting}
-													type="submit"
-												>
-													{columnSubmitting
-														? t("Saving formula…")
-														: t("Save formula")}
-												</button>
-												<button
-													className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-60"
-													disabled={columnSubmitting}
-													onClick={cancelFormulaEdit}
-													type="button"
-												>
-													{t("Cancel")}
-												</button>
-											</div>
-										</form>
-									) : null}
-								</li>
-							))}
-						</ul>
-					) : null}
-
-					<form className="mt-4 space-y-3" onSubmit={createColumn}>
-						<div className="grid gap-3 sm:grid-cols-2">
-							<div>
-								<label
-									className="sr-only"
-									htmlFor="workspace-table-column-mode"
-								>
-									{t("Column mode")}
-								</label>
-								<select
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm"
-									disabled={columnsStatus === "loading" || columnSubmitting}
-									id="workspace-table-column-mode"
-									onChange={(event) => {
-										const nextMode = event.target.value as "input" | "formula";
-										setColumnMode(nextMode);
-										if (nextMode === "formula") setColumnType("NUMBER");
-									}}
-									value={columnMode}
-								>
-									<option value="input">{t("Input column")}</option>
-									<option value="formula">{t("Formula column")}</option>
-								</select>
-							</div>
-							<div>
-								<label
-									className="sr-only"
-									htmlFor="workspace-table-column-name"
-								>
-									{t("Column name")}
-								</label>
-								<input
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-									disabled={columnsStatus === "loading" || columnSubmitting}
-									id="workspace-table-column-name"
-									maxLength={100}
-									minLength={1}
-									onChange={(event) => setColumnName(event.target.value)}
-									placeholder={t("Column name")}
-									required
-									value={columnName}
-								/>
-							</div>
-							<div>
-								<label
-									className="sr-only"
-									htmlFor="workspace-table-column-type"
-								>
-									{t("Column type")}
-								</label>
-								<select
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-									disabled={
-										columnsStatus === "loading" ||
-										columnSubmitting ||
-										columnMode === "formula"
-									}
-									id="workspace-table-column-type"
-									onChange={(event) =>
-										setColumnType(event.target.value as ColumnType)
-									}
-									value={columnType}
-								>
-									{columnTypes.map(({ value, label }) => (
-										<option key={value} value={value}>
-											{t(label)}
-										</option>
-									))}
-								</select>
-							</div>
-						</div>
-						{columnMode === "formula" ? (
-							<FormulaField
+										) : null}
+										{columnFeedback ? (
+											<p
+												className={
+													columnFeedback.kind === "error"
+														? "text-sm text-rose-700"
+														: "text-sm text-emerald-700"
+												}
+												role={
+													columnFeedback.kind === "error" ? "alert" : "status"
+												}
+											>
+												{t(columnFeedback.message)}
+											</p>
+										) : null}
+										<button
+											className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
+											disabled={columnSubmitting}
+											type="submit"
+										>
+											{columnSubmitting
+												? t("Creating column…")
+												: t("Add column")}
+										</button>
+									</form>
+								</div>
+							</details>
+						) : null}
+						{columnsStatus === "ready" && columns.length > 0 ? (
+							<WorkspaceTableRows
+								key={selectedTableId}
 								columns={columns}
-								disabled={columnsStatus === "loading" || columnSubmitting}
-								id="workspace-table-column-formula"
-								onChange={setColumnFormula}
-								value={columnFormula}
+								onSessionExpired={onSessionExpired}
+								tableId={selectedTableId}
+								workspaceId={workspaceId}
 							/>
 						) : null}
-						{columnFeedback ? (
-							<p
-								className={
-									columnFeedback.kind === "error"
-										? "text-sm text-rose-700"
-										: "text-sm text-emerald-700"
-								}
-								role={columnFeedback.kind === "error" ? "alert" : "status"}
-							>
-								{t(columnFeedback.message)}
-							</p>
-						) : null}
-						<button
-							className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
-							disabled={
-								columnsStatus === "loading" ||
-								columnsStatus === "error" ||
-								columnSubmitting
-							}
-							type="submit"
-						>
-							{columnSubmitting ? t("Creating column…") : t("Add column")}
-						</button>
-					</form>
-					{columnsStatus === "ready" && columns.length > 0 ? (
-						<WorkspaceTableRows
-							key={selectedTableId}
-							columns={columns}
-							onSessionExpired={onSessionExpired}
-							tableId={selectedTableId}
-							workspaceId={workspaceId}
-						/>
-					) : null}
+					</fieldset>
 				</section>
 			) : null}
 		</section>
