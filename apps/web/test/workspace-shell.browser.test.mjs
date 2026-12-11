@@ -167,6 +167,7 @@ function createMockApi() {
 	let profileName = null;
 	const profileUpdateRequests = [];
 	const profilePhotoRequests = [];
+	const profilePhotoReads = [];
 	let profilePhoto = null;
 	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
@@ -187,14 +188,17 @@ function createMockApi() {
 		let payload = [];
 		let statusCode = 200;
 
-		if (
-			url.pathname === "/auth/profile/photo" &&
-			request.method === "GET"
-		) {
+		if (url.pathname === "/auth/profile/photo" && request.method === "GET") {
 			if (!profilePhoto) {
+				profilePhotoReads.push({ statusCode: 404 });
 				response.writeHead(404).end();
 				return;
 			}
+			profilePhotoReads.push({
+				statusCode: 200,
+				mediaType: profilePhoto.mediaType,
+				byteLength: profilePhoto.bytes.length,
+			});
 			response
 				.writeHead(200, {
 					"content-type": profilePhoto.mediaType,
@@ -217,9 +221,7 @@ function createMockApi() {
 				? Buffer.from(`\r\n--${boundaryValue}`)
 				: undefined;
 			const headerEnd = body.indexOf(Buffer.from("\r\n\r\n"));
-			const partEnd = separator
-				? body.indexOf(separator, headerEnd + 4)
-				: -1;
+			const partEnd = separator ? body.indexOf(separator, headerEnd + 4) : -1;
 			const partHeaders =
 				headerEnd >= 0 ? body.subarray(0, headerEnd).toString("latin1") : "";
 			const mediaType = partHeaders.match(/content-type:\s*([^\r\n]+)/i)?.[1];
@@ -352,6 +354,7 @@ function createMockApi() {
 
 	server.profileUpdateRequests = profileUpdateRequests;
 	server.profilePhotoRequests = profilePhotoRequests;
+	server.profilePhotoReads = profilePhotoReads;
 	server.getProfileName = () => profileName;
 	server.getProfilePhoto = () => profilePhoto;
 	return server;
@@ -537,7 +540,8 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"return (() => { const input = document.querySelector('#profile-photo-input'); const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='), (character) => character.charCodeAt(0)); const file = new File([bytes], 'profile.png', { type: 'image/png' }); const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
 		);
 		await waitFor(
-			async () => mockApi.profilePhotoRequests.some((item) => item.method === "PUT"),
+			async () =>
+				mockApi.profilePhotoRequests.some((item) => item.method === "PUT"),
 			"the profile photo upload to reach the API",
 			[webServer, chromeDriver],
 		);
@@ -546,14 +550,49 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			mediaType: "image/png",
 			statusCode: 200,
 		});
+		assert.deepEqual(
+			mockApi.getProfilePhoto().bytes,
+			Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+				"base64",
+			),
+		);
 		await waitFor(
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return Boolean(document.querySelector('#profile-photo')?.complete && document.querySelector('#profile-photo')?.naturalWidth === 1)",
+					"const image = document.querySelector('#profile-photo'); return Boolean((image && image.complete) || document.querySelector('[role=alert]'))",
 				)) === true,
 			"the uploaded photo preview to appear",
 			[webServer, chromeDriver],
+		);
+		const photoPreview = await executeScript(
+			sessionId,
+			"const image = document.querySelector('#profile-photo'); return { exists: Boolean(image), complete: image?.complete ?? false, naturalWidth: image?.naturalWidth ?? 0, naturalHeight: image?.naturalHeight ?? 0, sourceScheme: image?.src.split(':', 1)[0] ?? null, feedback: document.querySelector('[role=alert]')?.textContent.trim() ?? null }",
+		);
+		assert.equal(
+			mockApi.profilePhotoReads.at(-1)?.statusCode,
+			200,
+			JSON.stringify({ photoPreview, reads: mockApi.profilePhotoReads }),
+		);
+		assert.deepEqual(
+			{
+				exists: photoPreview.exists,
+				complete: photoPreview.complete,
+				naturalWidth: photoPreview.naturalWidth,
+				naturalHeight: photoPreview.naturalHeight,
+				sourceScheme: photoPreview.sourceScheme,
+				feedback: photoPreview.feedback,
+			},
+			{
+				exists: true,
+				complete: true,
+				naturalWidth: 1,
+				naturalHeight: 1,
+				sourceScheme: "blob",
+				feedback: null,
+			},
+			JSON.stringify({ photoPreview, reads: mockApi.profilePhotoReads }),
 		);
 		await executeScript(
 			sessionId,
@@ -614,7 +653,8 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"[...document.querySelectorAll('[aria-label=\"Confirm profile photo removal\"] button')].find((button) => button.textContent.trim() === 'Remove photo').click()",
 		);
 		await waitFor(
-			async () => mockApi.profilePhotoRequests.some((item) => item.method === "DELETE"),
+			async () =>
+				mockApi.profilePhotoRequests.some((item) => item.method === "DELETE"),
 			"the profile photo removal to reach the API",
 			[webServer, chromeDriver],
 		);
