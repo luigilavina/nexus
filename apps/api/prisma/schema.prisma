@@ -108,6 +108,7 @@ enum FinanceTransactionType {
 model User {
   id           String                @id @default(uuid()) @db.Uuid
   email        String                @unique
+  displayName  String?               @map("display_name") @db.VarChar(80)
   passwordHash String                @map("password_hash")
   createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   sessions     Session[]

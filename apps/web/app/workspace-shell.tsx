@@ -10,12 +10,14 @@ export type WorkspaceView =
 	| "calendar"
 	| "tables"
 	| "finance"
-	| "assistant";
+	| "assistant"
+	| "profile";
 
 interface WorkspaceShellProps {
 	activeView: WorkspaceView;
 	onViewChange: (view: WorkspaceView) => void;
 	userEmail: string;
+	userDisplayName: string | null;
 	isSigningOut: boolean;
 	onSignOut: () => void;
 	children: ReactNode;
@@ -29,6 +31,7 @@ const navigation: { id: WorkspaceView; label: string; icon: string }[] = [
 	{ id: "tables", label: "Smart tables", icon: "tables" },
 	{ id: "finance", label: "Finance", icon: "finance" },
 	{ id: "assistant", label: "Assistant", icon: "conversations" },
+	{ id: "profile", label: "Profile", icon: "profile" },
 ];
 
 export function WorkspaceIcon({ name }: { name: string }) {
@@ -64,6 +67,12 @@ export function WorkspaceIcon({ name }: { name: string }) {
 			<>
 				<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.6-2.8A7.5 7.5 0 1 1 20 11.5Z" />
 				<path d="M8 11h8M8 14h5" />
+			</>
+		),
+		profile: (
+			<>
+				<circle cx="12" cy="8" r="4" />
+				<path d="M5 21v-2a7 7 0 0 1 14 0v2" />
 			</>
 		),
 		sidebar: (
@@ -150,7 +159,11 @@ function ThemeControl() {
 					<path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
 				)}
 			</svg>
-			<span>{ready ? t(theme === "dark" ? "Dark theme" : "Light theme") : t("Theme")}</span>
+			<span>
+				{ready
+					? t(theme === "dark" ? "Dark theme" : "Light theme")
+					: t("Theme")}
+			</span>
 		</button>
 	);
 }
@@ -159,6 +172,7 @@ export default function WorkspaceShell({
 	activeView,
 	onViewChange,
 	userEmail,
+	userDisplayName,
 	isSigningOut,
 	onSignOut,
 	children,
@@ -282,7 +296,7 @@ export default function WorkspaceShell({
 							<button
 								aria-current={activeView === item.id ? "page" : undefined}
 								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${activeView === item.id ? "bg-indigo-400/20 text-white ring-1 ring-inset ring-indigo-300/25" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
-				data-workspace-view={item.id}
+								data-workspace-view={item.id}
 								key={item.id}
 								onClick={() => navigate(item.id)}
 								type="button"
@@ -322,12 +336,17 @@ export default function WorkspaceShell({
 						</div>
 						<div className="mt-4 flex min-w-0 items-center gap-3 rounded-xl bg-white/5 px-3 py-3">
 							<div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-400/20 text-xs font-bold text-indigo-200">
-								{userEmail.slice(0, 1).toUpperCase()}
+								{(userDisplayName || userEmail).slice(0, 1).toUpperCase()}
 							</div>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-xs font-medium text-white">
-									{userEmail}
+									{userDisplayName || userEmail}
 								</p>
+								{userDisplayName ? (
+									<p className="truncate text-[11px] text-slate-400">
+										{userEmail}
+									</p>
+								) : null}
 								<button
 									className="mt-1 text-xs text-slate-400 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300"
 									disabled={isSigningOut}

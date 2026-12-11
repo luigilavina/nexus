@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Patch,
   Post,
   Req,
   Res,
@@ -20,9 +21,14 @@ import {
   RequestOriginGuard,
   type SessionCookieOptions,
 } from "./session-security";
+import { SessionGuard } from "./session.guard";
 
 interface AuthRequest {
   headers: { cookie?: string };
+}
+
+interface AuthenticatedAuthRequest extends AuthRequest {
+  user: { id: string };
 }
 
 interface AuthResponse {
@@ -65,6 +71,16 @@ export class AuthController {
     return this.authService.getSession(
       getSessionTokenFromCookieHeader(request.headers.cookie),
     );
+  }
+
+  @Patch("profile")
+  @Header("Cache-Control", "no-store")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  updateProfile(
+    @Req() request: AuthenticatedAuthRequest,
+    @Body() input: unknown,
+  ) {
+    return this.authService.updateProfile(request.user.id, input);
   }
 
   @Post("logout")

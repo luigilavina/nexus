@@ -21,10 +21,12 @@ import WorkspaceAssistant from "./workspace-assistant";
 import WorkspaceTaskCalendar from "./workspace-task-calendar";
 import WorkspaceTaskDashboard from "./workspace-task-dashboard";
 import WorkspaceFinance from "./workspace-finance";
+import WorkspaceProfile from "./workspace-profile";
 
 interface PublicUser {
 	id: string;
 	email: string;
+	displayName: string | null;
 }
 
 interface Workspace {
@@ -146,13 +148,27 @@ function saveSelectedProjectId(projectId: string) {
 	}
 }
 
-function isPublicUser(value: unknown): value is PublicUser {
+function parsePublicUser(value: unknown): PublicUser | undefined {
 	if (typeof value !== "object" || value === null) {
-		return false;
+		return undefined;
 	}
 
 	const user = value as Record<string, unknown>;
-	return typeof user.id === "string" && typeof user.email === "string";
+	if (
+		typeof user.id !== "string" ||
+		typeof user.email !== "string" ||
+		(user.displayName !== undefined &&
+			user.displayName !== null &&
+			typeof user.displayName !== "string")
+	) {
+		return undefined;
+	}
+
+	return {
+		id: user.id,
+		email: user.email,
+		displayName: typeof user.displayName === "string" ? user.displayName : null,
+	};
 }
 
 function isWorkspace(value: unknown): value is Workspace {
@@ -452,8 +468,9 @@ export default function Home() {
 					throw new Error("Session lookup failed.");
 				}
 
-				const user: unknown = await response.json();
-				if (!isPublicUser(user)) {
+				const payload: unknown = await response.json();
+				const user = parsePublicUser(payload);
+				if (!user) {
 					throw new Error("Session response was invalid.");
 				}
 
@@ -513,7 +530,8 @@ export default function Home() {
 				typeof payload === "object" && payload !== null
 					? (payload as Record<string, unknown>).user
 					: undefined;
-			if (!isPublicUser(user)) {
+			const publicUser = parsePublicUser(user);
+			if (!publicUser) {
 				setFeedback({
 					kind: "error",
 					message: "Nexus received an invalid sign-in response. Try again.",
@@ -522,7 +540,7 @@ export default function Home() {
 			}
 
 			setPassword("");
-			setAuth({ status: "signed-in", user });
+			setAuth({ status: "signed-in", user: publicUser });
 		} catch {
 			setFeedback({
 				kind: "error",
@@ -847,6 +865,7 @@ export default function Home() {
 			onSignOut={() => void signOut()}
 			onViewChange={setActiveView}
 			userEmail={auth.user.email}
+			userDisplayName={auth.user.displayName}
 			workspaceControl={
 				workspaceState.status === "ready" ? (
 					<label
@@ -893,7 +912,13 @@ export default function Home() {
 					</p>
 				) : null}
 
-				{workspaceState.status === "loading" ? (
+				{activeView === "profile" ? (
+					<WorkspaceProfile
+						user={auth.user}
+						onSessionExpired={handleSessionExpired}
+						onUserChange={(user) => setAuth({ status: "signed-in", user })}
+					/>
+				) : workspaceState.status === "loading" ? (
 					<div
 						className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm"
 						role="status"
@@ -973,7 +998,8 @@ export default function Home() {
 							<div className="space-y-7">
 								<section className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-white p-5 sm:p-8">
 									<h2 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">
-										{t("Welcome back")}, {auth.user.email.split("@")[0]}.
+										{t("Welcome back")},{" "}
+										{auth.user.displayName || auth.user.email.split("@")[0]}.
 									</h2>
 									<p className="mt-2 text-sm text-slate-600">
 										{t("What would you like to work on today?")}
@@ -1104,12 +1130,12 @@ export default function Home() {
 								projects={projectState.items}
 								onSessionExpired={handleSessionExpired}
 							/>
-			) : activeView === "finance" ? (
-				<WorkspaceFinance
-					key={selectedWorkspaceId}
-					workspaceId={selectedWorkspaceId}
-					onSessionExpired={handleSessionExpired}
-				/>
+						) : activeView === "finance" ? (
+							<WorkspaceFinance
+								key={selectedWorkspaceId}
+								workspaceId={selectedWorkspaceId}
+								onSessionExpired={handleSessionExpired}
+							/>
 						) : activeView === "assistant" ? (
 							<WorkspaceAssistant
 								key={selectedWorkspaceId}
