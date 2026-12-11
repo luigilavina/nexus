@@ -17,6 +17,7 @@ interface WorkspaceShellProps {
 	isSigningOut: boolean;
 	onSignOut: () => void;
 	children: ReactNode;
+	workspaceControl?: ReactNode;
 }
 
 const navigation: { id: WorkspaceView; label: string; icon: string }[] = [
@@ -27,7 +28,7 @@ const navigation: { id: WorkspaceView; label: string; icon: string }[] = [
 	{ id: "assistant", label: "Assistant", icon: "conversations" },
 ];
 
-function Icon({ name }: { name: string }) {
+export function WorkspaceIcon({ name }: { name: string }) {
 	const paths: Record<string, ReactNode> = {
 		home: (
 			<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />
@@ -117,6 +118,7 @@ export default function WorkspaceShell({
 	isSigningOut,
 	onSignOut,
 	children,
+	workspaceControl,
 }: WorkspaceShellProps) {
 	const { t } = useLocale();
 	const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
@@ -132,7 +134,7 @@ export default function WorkspaceShell({
 	}
 
 	return (
-		<div className="fixed inset-0 isolate overflow-hidden bg-[#f4f6fb] text-slate-900">
+		<div className="fixed inset-0 isolate overflow-hidden bg-[#f6f7fb] text-slate-900">
 			{mobileNavigationOpen ? (
 				<button
 					aria-label={t("Close navigation")}
@@ -147,8 +149,13 @@ export default function WorkspaceShell({
 					aria-hidden="true"
 					className={`hidden h-full shrink-0 transition-[width] duration-200 lg:block ${desktopNavigationVisible ? "w-[286px]" : "w-0"}`}
 				/>
-				<main className="h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12">
-					<header className="mb-8 flex items-center justify-between gap-4">
+				<main
+					className="h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12"
+					key={activeView}
+				>
+					<header
+						className={`mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 pb-4 ${desktopNavigationVisible ? "mx-auto max-w-[1440px]" : ""}`}
+					>
 						<div className="flex min-w-0 items-center gap-3">
 							<button
 								aria-controls="workspace-sidebar"
@@ -172,26 +179,16 @@ export default function WorkspaceShell({
 									onClick={() => setDesktopNavigationVisible(true)}
 									type="button"
 								>
-									<Icon name="sidebar" />
+									<WorkspaceIcon name="sidebar" />
 								</button>
 							) : null}
 							<div className="min-w-0">
-								<p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-									Nexus / {activeTitle}
-								</p>
 								<h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
 									{activeTitle}
 								</h1>
 							</div>
 						</div>
-						<div className="hidden items-center gap-3 sm:flex">
-							<span className="max-w-52 truncate text-sm text-slate-500">
-								{userEmail}
-							</span>
-							<div className="rounded-full bg-indigo-100 px-3 py-2 text-xs font-semibold text-indigo-700">
-								{userEmail.slice(0, 1).toUpperCase()}
-							</div>
-						</div>
+						{workspaceControl}
 					</header>
 					{children}
 				</main>
@@ -199,11 +196,11 @@ export default function WorkspaceShell({
 				<aside
 					id="workspace-sidebar"
 					aria-label={t("Main navigation")}
-					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-[#111827] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] max-w-full shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-[#171a2c] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "visible translate-x-0" : "invisible -translate-x-full lg:visible lg:translate-x-0"}`}
 				>
 					<div className="flex items-center justify-between px-2">
 						<div className="flex items-center gap-3">
-							<div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-indigo-400 to-violet-500 text-sm font-black text-white shadow-lg shadow-indigo-950/30">
+							<div className="grid h-10 w-10 place-items-center rounded-2xl bg-indigo-600 text-sm font-black text-white shadow-lg shadow-indigo-950/30">
 								N
 							</div>
 							<div>
@@ -220,7 +217,7 @@ export default function WorkspaceShell({
 							onClick={() => setDesktopNavigationVisible(false)}
 							type="button"
 						>
-							<Icon name="sidebar" />
+							<WorkspaceIcon name="sidebar" />
 						</button>
 						<button
 							aria-label={t("Close navigation")}
@@ -239,12 +236,12 @@ export default function WorkspaceShell({
 						{navigation.map((item) => (
 							<button
 								aria-current={activeView === item.id ? "page" : undefined}
-								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${activeView === item.id ? "bg-white/10 text-white shadow-inner shadow-white/5" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
+								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${activeView === item.id ? "bg-indigo-400/20 text-white ring-1 ring-inset ring-indigo-300/25" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
 								key={item.id}
 								onClick={() => navigate(item.id)}
 								type="button"
 							>
-								<Icon name={item.icon} />
+								<WorkspaceIcon name={item.icon} />
 								<span>{t(item.label)}</span>
 								{activeView === item.id ? (
 									<span
@@ -259,7 +256,7 @@ export default function WorkspaceShell({
 							className="flex items-center gap-2 px-3 py-2.5 text-sm text-slate-500"
 							aria-describedby="finance-coming-soon"
 						>
-							<Icon name="finance" />
+							<WorkspaceIcon name="finance" />
 							<span>{t("Finance")}</span>
 							<span className="ml-auto rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
 								{t("Coming soon")}
@@ -270,29 +267,14 @@ export default function WorkspaceShell({
 						{t("Coming soon")}
 					</p>
 
-					<div className="mt-8 border-t border-white/10 pt-6">
-						<div className="flex items-center justify-between px-2">
-							<p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-								{t("Conversations")}
-							</p>
-							<span
-								aria-hidden="true"
-								className="h-2 w-2 rounded-full bg-slate-600"
-							/>
-						</div>
-						<div className="mt-3 rounded-xl border border-dashed border-white/10 px-3 py-4 text-center">
-							<div className="mx-auto grid h-8 w-8 place-items-center rounded-xl bg-white/5 text-slate-400">
-								<Icon name="conversations" />
-							</div>
-							<p className="mt-2 text-xs font-medium text-slate-300">
-								{t("No conversations yet")}
-							</p>
-							<p className="mt-1 text-[11px] leading-5 text-slate-500">
-								{t("Your assistant conversations will appear here.")}
-							</p>
-						</div>
+					<div className="mb-6 mt-6 border-t border-white/10 px-3 pt-4">
+						<p className="text-xs font-semibold text-slate-300">
+							{t("Conversations")}
+						</p>
+						<p className="mt-1 text-xs text-slate-400">
+							{t("No conversations yet")}
+						</p>
 					</div>
-
 					<div className="mt-auto border-t border-white/10 pt-5">
 						<div className="flex items-center justify-between gap-2 px-1">
 							<span className="px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">

@@ -8,7 +8,9 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useLocale } from "./locale";
+import { type Locale, useLocale } from "./locale";
+import DeleteAction from "./delete-action";
+import TrashIcon from "./trash-icon";
 
 type Task = {
 	id: string;
@@ -38,7 +40,29 @@ type Props = {
 const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function formatEventDate(dateKey: string, locale: Locale): string {
+	const [year, month, day] = dateKey.split("-");
+	return locale === "pt-BR"
+		? `${day}/${month}/${year}`
+		: `${month}/${day}/${year}`;
+}
+
+function parseEventDate(input: string, locale: Locale): string | null {
+	const value = input.trim();
+	if (!/^(?:\d{2}\/\d{2}\/\d{4}|\d{8})$/.test(value)) return null;
+	const digits = value.replaceAll("/", "");
+	const first = digits.slice(0, 2);
+	const second = digits.slice(2, 4);
+	const year = digits.slice(4);
+	const dateKey =
+		locale === "pt-BR"
+			? `${year}-${second}-${first}`
+			: `${year}-${first}-${second}`;
+	return isCalendarDate(dateKey) ? dateKey : null;
+}
+
 function isCalendarDate(value: unknown): value is string {
 	if (typeof value !== "string") return false;
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -84,6 +108,11 @@ function toDateKey(date: Date): string {
 	return date.toISOString().slice(0, 10);
 }
 
+function localTodayKey(): string {
+	const now = new Date();
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 export default function WorkspaceTaskCalendar({
 	workspaceId,
 	projects,
@@ -107,27 +136,40 @@ export default function WorkspaceTaskCalendar({
 		day: "numeric",
 		timeZone: "UTC",
 	});
-	const [isOpen, setIsOpen] = useState(false);
+	const [isOpen, setIsOpen] = useState(true);
 	const [loadStatus, setLoadStatus] = useState<LoadStatus>("idle");
 	const [tasks, setTasks] = useState<Task[]>([]);
 	const [events, setEvents] = useState<CalendarEvent[]>([]);
 	const [showEventForm, setShowEventForm] = useState(false);
 	const [eventTitle, setEventTitle] = useState("");
-	const [eventDate, setEventDate] = useState("");
+	const [eventDateDraft, setEventDateDraft] = useState({ text: "", locale });
+	const eventDateKey = parseEventDate(
+		eventDateDraft.text,
+		eventDateDraft.locale,
+	);
+	const eventDateText =
+		eventDateDraft.locale === locale
+			? eventDateDraft.text
+			: eventDateKey
+				? formatEventDate(eventDateKey, locale)
+				: "";
+	const eventDateInput = useRef<HTMLInputElement>(null);
+	const calendarGrid = useRef<HTMLOListElement>(null);
 	const [submittingEvent, setSubmittingEvent] = useState(false);
+	const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
 	const [eventFeedback, setEventFeedback] = useState<{
 		kind: "error" | "success";
 		message: string;
 	} | null>(null);
-	const [viewMode, setViewMode] = useState<ViewMode>("month");
-	const [focusedDateKey, setFocusedDateKey] = useState(() => {
-		const today = new Date();
-		return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-	});
+	const [viewMode, setViewMode] = useState<ViewMode>("day");
+	const [focusedDateKey, setFocusedDateKey] = useState(localTodayKey);
+	const todayKey = localTodayKey();
 	const requestId = useRef(0);
+	const eventRevision = useRef(0);
 
 	const loadTasks = useCallback(async () => {
 		const currentRequestId = ++requestId.current;
+		const loadedEventRevision = eventRevision.current;
 		setLoadStatus("loading");
 		let sessionExpired = false;
 
@@ -183,7 +225,9 @@ export default function WorkspaceTaskCalendar({
 
 			if (currentRequestId !== requestId.current) return;
 			setTasks(taskLists.flat());
-			setEvents(eventPayload);
+			if (loadedEventRevision === eventRevision.current) {
+				setEvents(eventPayload);
+			}
 			setLoadStatus("ready");
 		} catch {
 			if (currentRequestId === requestId.current && !sessionExpired) {
@@ -223,7 +267,12 @@ export default function WorkspaceTaskCalendar({
 	const focusDay = focusDate.getUTCDate();
 	const monthStart = new Date(Date.UTC(focusYear, focusMonth, 1));
 	const monthPrefix = `${focusYear}-${String(focusMonth + 1).padStart(2, "0")}`;
-	const firstDayOffset = (monthStart.getUTCDay() + 6) % 7;
+	const firstWeekday = locale === "pt-BR" ? 0 : 1;
+	const orderedWeekdays = [
+		...weekdays.slice(firstWeekday),
+		...weekdays.slice(0, firstWeekday),
+	];
+	const firstDayOffset = (monthStart.getUTCDay() - firstWeekday + 7) % 7;
 	const daysInMonth = new Date(
 		Date.UTC(focusYear, focusMonth + 1, 0),
 	).getUTCDate();
@@ -236,7 +285,7 @@ export default function WorkspaceTaskCalendar({
 		date.setUTCDate(monthFirstCell.getUTCDate() + index);
 		return toDateKey(date);
 	});
-	const weekStartOffset = (focusDate.getUTCDay() + 6) % 7;
+	const weekStartOffset = (focusDate.getUTCDay() - firstWeekday + 7) % 7;
 	const weekStart = new Date(
 		Date.UTC(focusYear, focusMonth, focusDay - weekStartOffset),
 	);
@@ -278,7 +327,7 @@ export default function WorkspaceTaskCalendar({
 	async function createEvent(submitEvent: FormEvent<HTMLFormElement>) {
 		submitEvent.preventDefault();
 		const title = eventTitle.trim();
-		if (title.length < 1 || title.length > 100 || !isCalendarDate(eventDate)) {
+		if (title.length < 1 || title.length > 100 || !eventDateKey) {
 			setEventFeedback({
 				kind: "error",
 				message:
@@ -296,7 +345,7 @@ export default function WorkspaceTaskCalendar({
 					method: "POST",
 					credentials: "include",
 					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ title, eventDate }),
+					body: JSON.stringify({ title, eventDate: eventDateKey }),
 				},
 			);
 
@@ -339,7 +388,12 @@ export default function WorkspaceTaskCalendar({
 				return;
 			}
 
-			setEvents((current) => [...current, payload]);
+			eventRevision.current += 1;
+			setEvents((current) => [
+				...current.filter((event) => event.id !== payload.id),
+				payload,
+			]);
+			setFocusedDateKey(payload.eventDate);
 			setEventTitle("");
 			setShowEventForm(false);
 			setEventFeedback({ kind: "success", message: "Event created." });
@@ -352,6 +406,38 @@ export default function WorkspaceTaskCalendar({
 			await loadTasks();
 		} finally {
 			setSubmittingEvent(false);
+		}
+	}
+
+	async function deleteEvent(event: CalendarEvent) {
+		if (submittingEvent || deletingEventId) return;
+
+		setDeletingEventId(event.id);
+		setEventFeedback(null);
+		try {
+			const response = await fetch(
+				`${API_BASE_URL}/workspaces/${workspaceId}/events/${event.id}`,
+				{ method: "DELETE", credentials: "include" },
+			);
+			if (response.status === 401) {
+				onSessionExpired();
+				return;
+			}
+			if (response.status !== 204)
+				throw new Error("Event deletion not confirmed.");
+
+			eventRevision.current += 1;
+			setEvents((current) => current.filter(({ id }) => id !== event.id));
+			setEventFeedback({ kind: "success", message: "Event deleted." });
+		} catch {
+			setEventFeedback({
+				kind: "error",
+				message:
+					"Nexus could not confirm whether the event was deleted. Refreshing the calendar.",
+			});
+			await loadTasks();
+		} finally {
+			setDeletingEventId(null);
 		}
 	}
 
@@ -370,41 +456,53 @@ export default function WorkspaceTaskCalendar({
 	}
 	return (
 		<details
-			className="rounded-lg border border-slate-200 bg-white p-4"
+			className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
 			open={isOpen}
 			onToggle={(event) => setIsOpen(event.currentTarget.open)}
 		>
-			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
+			<summary className="cursor-pointer text-lg font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
 				{t("Workspace calendar")}
 			</summary>
 			<div className="mt-4 space-y-4">
-				<fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
-					<legend className="sr-only">{t("Calendar view")}</legend>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
+						<legend className="sr-only">{t("Calendar view")}</legend>
+						<button
+							aria-pressed={viewMode === "day"}
+							className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "day" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
+							onClick={() => setViewMode("day")}
+							type="button"
+						>
+							{t("Day")}
+						</button>
+						<button
+							aria-pressed={viewMode === "month"}
+							className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
+							onClick={() => setViewMode("month")}
+							type="button"
+						>
+							{t("Month")}
+						</button>
+						<button
+							aria-pressed={viewMode === "week"}
+							className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "week" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
+							onClick={() => setViewMode("week")}
+							type="button"
+						>
+							{t("Week")}
+						</button>
+					</fieldset>
 					<button
-						aria-pressed={viewMode === "day"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "day" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
-						onClick={() => setViewMode("day")}
+						className="sheet-control"
 						type="button"
+						onClick={() => {
+							setFocusedDateKey(localTodayKey());
+							setViewMode("day");
+						}}
 					>
-						{t("Day")}
+						{t("Today")}
 					</button>
-					<button
-						aria-pressed={viewMode === "month"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "month" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
-						onClick={() => setViewMode("month")}
-						type="button"
-					>
-						{t("Month")}
-					</button>
-					<button
-						aria-pressed={viewMode === "week"}
-						className={`rounded-lg border px-3 py-2 text-sm ${viewMode === "week" ? "border-emerald-400 text-emerald-700" : "border-slate-200"}`}
-						onClick={() => setViewMode("week")}
-						type="button"
-					>
-						{t("Week")}
-					</button>
-				</fieldset>
+				</div>
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<button
 						aria-label={`${t("Previous")} ${t(viewMode === "day" ? t("Day") : viewMode === "week" ? t("Week") : t("Month"))}`}
@@ -434,14 +532,21 @@ export default function WorkspaceTaskCalendar({
 						aria-controls="calendar-event-form"
 						aria-expanded={showEventForm}
 						className="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-60"
-						disabled={loadStatus !== "ready" || submittingEvent}
+						disabled={
+							loadStatus !== "ready" ||
+							submittingEvent ||
+							deletingEventId !== null
+						}
 						onClick={() => {
 							setEventFeedback(null);
 							if (showEventForm) {
 								setShowEventForm(false);
 								return;
 							}
-							setEventDate(focusedDateKey);
+							setEventDateDraft({
+								text: formatEventDate(focusedDateKey, locale),
+								locale,
+							});
 							setShowEventForm(true);
 						}}
 						type="button"
@@ -489,19 +594,60 @@ export default function WorkspaceTaskCalendar({
 							>
 								{t("Event date")}
 							</label>
-							<input
-								className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
-								disabled={submittingEvent}
-								id="calendar-event-date"
-								onChange={(event) => setEventDate(event.target.value)}
-								required
-								type="date"
-								value={eventDate}
-							/>
+							<div className="flex flex-wrap items-center gap-2">
+								<input
+									aria-describedby="calendar-event-date-format calendar-event-date-preview"
+									className="w-40 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm tabular-nums focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
+									disabled={submittingEvent}
+									id="calendar-event-date"
+									inputMode="numeric"
+									maxLength={10}
+									onBlur={() => {
+										if (eventDateKey)
+											setEventDateDraft({
+												text: formatEventDate(eventDateKey, locale),
+												locale,
+											});
+									}}
+									onChange={(event) =>
+										setEventDateDraft({ text: event.target.value, locale })
+									}
+									placeholder={t("MM/DD/YYYY")}
+									ref={eventDateInput}
+									required
+									type="text"
+									value={eventDateText}
+								/>
+								<button
+									className="sheet-control"
+									disabled={submittingEvent || loadStatus !== "ready"}
+									onClick={() => {
+										setViewMode("month");
+										if (eventDateKey) setFocusedDateKey(eventDateKey);
+										calendarGrid.current?.focus();
+									}}
+									type="button"
+								>
+									{t("Choose on calendar")}
+								</button>
+							</div>
+							<p className="sr-only" id="calendar-event-date-format">
+								{t("Date format: MM/DD/YYYY.")}
+							</p>
+							<p
+								className="mt-2 text-sm text-slate-600"
+								id="calendar-event-date-preview"
+							>
+								{eventDateKey
+									? calendarDateFormatter.format(
+											new Date(`${eventDateKey}T00:00:00Z`),
+										)
+									: null}
+							</p>
 						</div>
 						<button
 							className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
-							disabled={submittingEvent}
+							disabled={submittingEvent || deletingEventId !== null}
 							type="submit"
 						>
 							{submittingEvent ? t("Creating event…") : t("Create event")}
@@ -540,7 +686,7 @@ export default function WorkspaceTaskCalendar({
 						) : null}
 						{viewMode === "month" ? (
 							<div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-600 sm:gap-2">
-								{weekdays.map((weekday) => (
+								{orderedWeekdays.map((weekday) => (
 									<p className="py-1 font-medium" key={weekday}>
 										{t(weekday)}
 									</p>
@@ -550,6 +696,8 @@ export default function WorkspaceTaskCalendar({
 						<ol
 							aria-label={`${periodTitle} ${t("Calendar days")}`}
 							className={`grid gap-1 sm:gap-2 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-7" : viewMode === "day" ? "grid-cols-1" : "grid-cols-7"}`}
+							ref={calendarGrid}
+							tabIndex={-1}
 						>
 							{calendarDays.map((dateKey) => {
 								const isCurrentMonth =
@@ -568,12 +716,34 @@ export default function WorkspaceTaskCalendar({
 
 								return (
 									<li
-										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border border-slate-200 p-1 sm:p-2 ${isCurrentMonth ? "bg-slate-50" : "bg-white/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
 										key={dateKey}
 									>
-										<time className="text-xs font-medium" dateTime={dateKey}>
+										<time
+											aria-current={dateKey === todayKey ? "date" : undefined}
+											className={`text-xs font-medium ${dateKey === todayKey ? "rounded-md bg-indigo-600 px-1.5 py-0.5 text-white" : ""}`}
+											dateTime={dateKey}
+										>
 											{viewMode !== "month" ? (
 												weekDateFormatter.format(date)
+											) : showEventForm ? (
+												<button
+													aria-label={`${t("Select date")}: ${dateLabel}`}
+													aria-pressed={dateKey === eventDateKey}
+													className="min-h-7 min-w-7 rounded-md border border-current/20 px-1 text-xs font-semibold hover:bg-indigo-100 hover:text-indigo-800 aria-pressed:bg-indigo-600 aria-pressed:text-white"
+													disabled={submittingEvent}
+													onClick={() => {
+														setEventDateDraft({
+															text: formatEventDate(dateKey, locale),
+															locale,
+														});
+														setFocusedDateKey(dateKey);
+														eventDateInput.current?.focus();
+													}}
+													type="button"
+												>
+													{day}
+												</button>
 											) : (
 												<>
 													<span aria-hidden="true">{day}</span>
@@ -611,6 +781,24 @@ export default function WorkspaceTaskCalendar({
 														<span className="block font-medium">
 															{event.title}
 														</span>
+														<DeleteAction
+															label="Delete event"
+															itemName={event.title}
+															aria-label={`${t("Delete event")}: ${event.title}`}
+															className="danger-action mt-1"
+															disabled={
+																submittingEvent || deletingEventId !== null
+															}
+															onConfirm={() => void deleteEvent(event)}
+															title={t("Delete event")}
+														>
+															<TrashIcon />
+															<span className="hidden lg:inline">
+																{deletingEventId === event.id
+																	? t("Deleting…")
+																	: t("Delete")}
+															</span>
+														</DeleteAction>
 													</li>
 												))}
 											</ul>
@@ -624,7 +812,11 @@ export default function WorkspaceTaskCalendar({
 				{loadStatus !== "error" ? (
 					<button
 						className="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-60"
-						disabled={loadStatus === "loading" || submittingEvent}
+						disabled={
+							loadStatus === "loading" ||
+							submittingEvent ||
+							deletingEventId !== null
+						}
 						onClick={() => void loadTasks()}
 						type="button"
 					>

@@ -1145,6 +1145,66 @@ test("registration, authentication, and private workspace authorization are enfo
   });
   assert.equal(nonMemberEventCreate.status, 404);
 
+  const eventPath = `${workspaceEventsPath}/${laterEvent.id}`;
+  assert.equal(
+    (
+      await request(eventPath, {
+        method: "DELETE",
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await request(eventPath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "https://example.test",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(eventPath, {
+        method: "DELETE",
+        cookie: otherCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(eventPath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await request(eventPath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    404,
+  );
+  const remainingEvents = await request(workspaceEventsPath, {
+    method: "GET",
+    cookie: sessionCookie,
+  });
+  assert.equal(remainingEvents.status, 200);
+  assert.deepEqual(
+    (await remainingEvents.json()).map(({ id }) => id),
+    [earlierEvent.id],
+  );
+
   const emptyWorkspaceList = await request("/workspaces", {
     method: "GET",
     cookie: otherCookie,
@@ -2029,11 +2089,8 @@ test("registration, authentication, and private workspace authorization are enfo
   );
   assert.equal(deletedProjectRead.status, 404);
 
-  const cascadeWorkspace = await prisma.workspace.create({
-    data: { name: "Custom table cascade fixture" },
-  });
   const cascadeTable = await prisma.customTable.create({
-    data: { workspaceId: cascadeWorkspace.id, name: "Temporary" },
+    data: { workspaceId: workspace.id, name: "Temporary" },
   });
   const cascadeColumn = await prisma.tableColumn.create({
     data: { tableId: cascadeTable.id, name: "Temporary", type: "TEXT" },
@@ -2041,7 +2098,69 @@ test("registration, authentication, and private workspace authorization are enfo
   const cascadeRow = await prisma.tableRow.create({
     data: { tableId: cascadeTable.id, values: { [cascadeColumn.id]: "value" } },
   });
-  await prisma.customTable.delete({ where: { id: cascadeTable.id } });
+  const cascadeTablePath = `/workspaces/${workspace.id}/tables/${cascadeTable.id}`;
+  assert.equal(
+    (
+      await request(cascadeTablePath, {
+        method: "DELETE",
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await request(cascadeTablePath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "https://example.test",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(cascadeTablePath, {
+        method: "DELETE",
+        cookie: otherCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(
+        `/workspaces/${otherWorkspace.id}/tables/${cascadeTable.id}`,
+        {
+          method: "DELETE",
+          cookie: otherCookie,
+          origin: "http://localhost:3000",
+        },
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(cascadeTablePath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await request(cascadeTablePath, {
+        method: "DELETE",
+        cookie: sessionCookie,
+        origin: "http://localhost:3000",
+      })
+    ).status,
+    404,
+  );
   assert.equal(
     await prisma.tableColumn.findUnique({ where: { id: cascadeColumn.id } }),
     null,
@@ -2050,7 +2169,6 @@ test("registration, authentication, and private workspace authorization are enfo
     await prisma.tableRow.findUnique({ where: { id: cascadeRow.id } }),
     null,
   );
-  await prisma.workspace.delete({ where: { id: cascadeWorkspace.id } });
   assert.equal(
     await prisma.customTable.findUnique({ where: { id: cascadeTable.id } }),
     null,

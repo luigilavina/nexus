@@ -34,6 +34,10 @@ Registration creates an account only; it does not sign the user in or create a w
 
 Deleting a project permanently deletes its tasks. The web client must ask for confirmation before deletion. See [ADR 0004](decisions/0004-project-deletion.md).
 
+Users can also permanently delete tasks, calendar events, spreadsheets, and spreadsheet rows after confirming in the web client. Deleting a spreadsheet deletes its columns and rows. Deletion requires access to the item's workspace.
+
+The calendar opens on the current date in the browser's time zone. In Brazilian Portuguese, weeks start on Sunday and the event date field uses DD/MM/YYYY. The English event date field uses MM/DD/YYYY. Events use a calendar date without a time of day. After creating an event, the calendar moves to its saved date.
+
 ### Task status and priority
 
 Tasks use the statuses `TODO`, `IN_PROGRESS`, and `DONE`; new tasks default to `TODO`. Priorities are `LOW`, `MEDIUM`, and `HIGH`; new tasks default to `MEDIUM`. Task editing and Kanban interactions are defined in their implementation tickets. See [ADR 0005](decisions/0005-task-status-and-priority.md).

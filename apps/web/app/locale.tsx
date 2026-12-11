@@ -76,7 +76,51 @@ const portugueseCopy: Record<string, string> = {
 	Home: "Início",
 	Projects: "Projetos",
 	Calendar: "Agenda",
+	Today: "Hoje",
+	"Delete project": "Excluir projeto",
+	"Project deleted.": "Projeto excluído.",
+	"This also permanently deletes all its tasks.":
+		"Todas as tarefas deste projeto também serão excluídas permanentemente.",
+	"Nexus could not confirm whether the project was deleted. Check the project list before trying again.":
+		"Não foi possível confirmar a exclusão do projeto. Confira a lista antes de tentar novamente.",
+	"Delete event": "Excluir evento",
+	"Event deleted.": "Evento excluído.",
+	"Nexus could not confirm whether the event was deleted. Refreshing the calendar.":
+		"Não foi possível confirmar a exclusão do evento. Atualizando a agenda.",
+	"Delete spreadsheet": "Excluir planilha",
+	"Spreadsheet deleted.": "Planilha excluída.",
+	"This also permanently deletes all its columns and rows.":
+		"Todas as colunas e linhas desta planilha também serão excluídas permanentemente.",
+	"Nexus could not confirm whether the spreadsheet was deleted. Check the list before trying again.":
+		"Não foi possível confirmar a exclusão da planilha. Confira a lista antes de tentar novamente.",
 	"Smart tables": "Planilhas",
+	"What would you like to work on today?": "O que você quer fazer hoje?",
+	"Organize tasks and track progress.":
+		"Organize tarefas e acompanhe o progresso.",
+	"Track lists, dates, and numbers.": "Acompanhe listas, datas e valores.",
+	"See when your tasks are due.": "Confira os prazos das suas tarefas.",
+	"Get a summary of your tasks.": "Veja um resumo das suas tarefas.",
+	"Your spreadsheets": "Suas planilhas",
+	"Organize lists and numbers in one place.":
+		"Organize listas e valores em um só lugar.",
+	"Open spreadsheet": "Abrir planilha",
+	"New spreadsheet": "Nova planilha",
+	"Create your first spreadsheet": "Crie sua primeira planilha",
+	"Start with a name, such as Monthly expenses. Then add columns and fill in your first row.":
+		"Comece com um nome, como Despesas do mês. Depois adicione colunas e preencha a primeira linha.",
+	"Spreadsheet name": "Nome da planilha",
+	"e.g. Monthly expenses": "Ex.: Despesas do mês",
+	"Create spreadsheet": "Criar planilha",
+	"Add a column for each kind of information you want to track, such as Description or Amount.":
+		"Adicione uma coluna para cada informação que quer acompanhar, como Descrição ou Valor.",
+	"Set up columns": "Configure as colunas",
+	"Manage columns": "Gerenciar colunas",
+	"Spreadsheet data": "Dados da planilha",
+	"Close row editor": "Fechar editor de linha",
+	"Column filter active": "Filtro por coluna ativo",
+	"Your first row goes here. Add it above or import rows from a CSV file.":
+		"Sua primeira linha vai aparecer aqui. Adicione uma linha acima ou importe um arquivo CSV.",
+	"CSV files": "Importar ou exportar CSV",
 	Assistant: "Assistente",
 	"Workspace assistant": "Assistente do espaço",
 	"Read-only summary": "Resumo somente leitura",
@@ -403,6 +447,8 @@ const portugueseCopy: Record<string, string> = {
 	"No plottable numeric values in the visible rows.":
 		"Não há valores numéricos para exibir nas linhas visíveis.",
 	"Import rows from CSV": "Importar linhas de CSV",
+	"Import {count} rows": "Importar {count} linhas",
+	"Import 1 row": "Importar 1 linha",
 	"Export visible rows as CSV": "Exportar linhas visíveis como CSV",
 	"Choose a CSV file": "Escolher arquivo CSV",
 	"CSV import preview": "Prévia da importação CSV",
@@ -440,6 +486,10 @@ const portugueseCopy: Record<string, string> = {
 	"Cancel event": "Cancelar evento",
 	"Event title": "Título do evento",
 	"Event date": "Data do evento",
+	"MM/DD/YYYY": "DD/MM/AAAA",
+	"Date format: MM/DD/YYYY.": "Formato da data: DD/MM/AAAA.",
+	"Choose on calendar": "Escolher no calendário",
+	"Select date": "Selecionar data",
 	Event: "Evento",
 	"No tasks or events on this day.": "Nenhuma tarefa ou evento neste dia.",
 	"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.":
@@ -467,6 +517,7 @@ const portugueseCopy: Record<string, string> = {
 	"No tasks or events in this": "Nenhuma tarefa ou evento nesta",
 	"No tasks or events this month.": "Nenhuma tarefa ou evento neste mês.",
 	"Permanently delete": "Excluir permanentemente",
+	"Delete permanently": "Excluir definitivamente",
 	"This cannot be undone.": "Esta ação não pode ser desfeita.",
 	"Import {count} rows into this table?":
 		"Importar {count} linhas para esta planilha?",

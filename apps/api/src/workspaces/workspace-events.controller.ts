@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   Post,
@@ -40,5 +43,16 @@ export class WorkspaceEventsController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.eventsService.list(workspaceId, request.user.id);
+  }
+
+  @Delete(":eventId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  delete(
+    @Param("workspaceId") workspaceId: string,
+    @Param("eventId") eventId: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    return this.eventsService.delete(workspaceId, eventId, request.user.id);
   }
 }

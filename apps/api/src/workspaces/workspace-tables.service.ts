@@ -17,7 +17,7 @@ export class WorkspaceTablesService {
 
   async create(workspaceId: string, input: unknown, userId: string) {
     const tableInput = this.parseInput(input);
-    this.assertWorkspaceId(workspaceId);
+    this.assertUuid(workspaceId);
 
     return this.prisma.client.$transaction(async (transaction) => {
       await this.requireMembership(transaction, workspaceId, userId);
@@ -35,7 +35,7 @@ export class WorkspaceTablesService {
   }
 
   async list(workspaceId: string, userId: string) {
-    this.assertWorkspaceId(workspaceId);
+    this.assertUuid(workspaceId);
 
     return this.prisma.client.$transaction(async (transaction) => {
       await this.requireMembership(transaction, workspaceId, userId);
@@ -51,6 +51,20 @@ export class WorkspaceTablesService {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
     });
+  }
+
+  async delete(workspaceId: string, tableId: string, userId: string) {
+    this.assertUuid(workspaceId);
+    this.assertUuid(tableId, "Table");
+
+    const deleted = await this.prisma.client.customTable.deleteMany({
+      where: {
+        id: tableId,
+        workspaceId,
+        workspace: { is: { memberships: { some: { userId } } } },
+      },
+    });
+    if (deleted.count !== 1) throw new NotFoundException("Table not found.");
   }
 
   private async requireMembership(
@@ -89,13 +103,13 @@ export class WorkspaceTablesService {
     return { name };
   }
 
-  private assertWorkspaceId(value: string): void {
+  private assertUuid(value: string, resource = "Workspace"): void {
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value,
       )
     ) {
-      throw new NotFoundException("Workspace not found.");
+      throw new NotFoundException(`${resource} not found.`);
     }
   }
 }
