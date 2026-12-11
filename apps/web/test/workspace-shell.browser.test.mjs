@@ -823,7 +823,20 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		}
 		await executeScript(
 			sessionId,
-			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'M\u00eas').click()",
+			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === 'M\u00eas')",
+				)) === true,
+			"the calendar controls to return to Portuguese",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'M\u00eas').click()",
 		);
 		await waitFor(
 			async () =>
