@@ -1,6 +1,8 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -8,12 +10,22 @@ import {
   Inject,
   Patch,
   Post,
+  Put,
   Req,
   Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
+import {
+  isSupportedProfilePhotoMediaType,
+  MAX_PROFILE_PHOTO_BYTES,
+  type UploadedProfilePhoto,
+} from "./profile-photo";
 import {
   getSessionCookieName,
   getSessionCookieOptions,
@@ -81,6 +93,58 @@ export class AuthController {
     @Body() input: unknown,
   ) {
     return this.authService.updateProfile(request.user.id, input);
+  }
+
+  @Get("profile/photo")
+  @Header("Cache-Control", "private, no-store")
+  @Header("Pragma", "no-cache")
+  @Header("X-Content-Type-Options", "nosniff")
+  @UseGuards(SessionGuard)
+  async getProfilePhoto(
+    @Req() request: AuthenticatedAuthRequest,
+  ): Promise<StreamableFile> {
+    const photo = await this.authService.getProfilePhoto(request.user.id);
+    return new StreamableFile(photo.imageData, {
+      type: photo.mediaType,
+      length: photo.imageData.byteLength,
+    });
+  }
+
+  @Put("profile/photo")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  @UseInterceptors(
+    FileInterceptor("photo", {
+      limits: {
+        fileSize: MAX_PROFILE_PHOTO_BYTES,
+        files: 1,
+        fields: 0,
+        parts: 1,
+      },
+      fileFilter: (_request, file, callback) => {
+        if (!isSupportedProfilePhotoMediaType(file.mimetype)) {
+          callback(
+            new BadRequestException("Unsupported profile photo format."),
+            false,
+          );
+          return;
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  replaceProfilePhoto(
+    @Req() request: AuthenticatedAuthRequest,
+    @UploadedFile() file: UploadedProfilePhoto | undefined,
+  ): Promise<void> {
+    return this.authService.replaceProfilePhoto(request.user.id, file);
+  }
+
+  @Delete("profile/photo")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  deleteProfilePhoto(@Req() request: AuthenticatedAuthRequest): Promise<void> {
+    return this.authService.deleteProfilePhoto(request.user.id);
   }
 
   @Post("logout")

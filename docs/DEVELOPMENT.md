@@ -37,6 +37,10 @@ npm run dev --workspace @nexus/api
 
 Open [http://localhost:3001/health](http://localhost:3001/health). It returns HTTP 200 and `{"status":"ok"}` when the API can respond. The development server restarts after edits to the API source.
 
+## Profile photos
+
+The account profile accepts one JPEG, PNG, or WebP image up to 2 MiB. `PUT /auth/profile/photo` replaces the signed-in user's photo, `GET /auth/profile/photo` serves only that user's image, and `DELETE /auth/profile/photo` removes it. Upload and removal require the configured web `Origin` and an authenticated session; reads also require a session. The API checks the media type and file signature, stores image bytes in the PostgreSQL `profile_photos` table, and returns private, non-cacheable image responses. Profile photo bytes are not included in session, sign-in, or registration responses. See [ADR 0012](decisions/0012-store-small-profile-photos-in-postgresql.md).
+
 ## Agent proposal and approval API
 
 Authenticated workspace members can create a pending proposal at `POST /workspaces/:workspaceId/agent-runs` and read it at `GET /workspaces/:workspaceId/agent-runs/:runId`. Proposal creation, approval, and rejection require the configured web `Origin`. The body contains between 1 and 20 structured task actions in an `actions` array; supported `actionType` values are `TASK_STATUS_UPDATE` with `status` (`TODO`, `IN_PROGRESS`, or `DONE`), `TASK_PRIORITY_UPDATE` with `priority` (`LOW`, `MEDIUM`, or `HIGH`), `TASK_DUE_DATE_SET` with a `dueDate` in `YYYY-MM-DD`, and `TASK_DUE_DATE_CLEAR`. Every action includes a `taskId`. The API derives the initiator from the session and checks current workspace membership and task ownership.

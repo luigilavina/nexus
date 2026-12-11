@@ -3,7 +3,7 @@
 An intelligent workspace and productivity platform for individuals and small teams. Combine projects, tasks, calendar, customizable tables, analytics and AI-assisted workflows. The goal is a usable, deployed portfolio product that demonstrates engineering competence, not a clone of every feature in Notion or Excel.
 
 ## Modules
-1. Identity: registration, login, password recovery, sessions, profile display-name management, workspace membership and permissions. OAuth with Google/GitHub later.
+1. Identity: registration, login, password recovery, sessions, profile display-name and photo management, workspace membership and permissions. OAuth with Google/GitHub later.
 2. Projects and tasks: projects, tasks, subtasks, status, priority, due dates, labels, assignees, Kanban, history and collaboration.
 3. Calendar: daily/weekly/monthly views, events, reminders, recurrence and optional Google Calendar integration.
 4. Analytics: task counts, completion rates, overdue items, activity over time and filters with SQL aggregations and charts.
@@ -36,6 +36,10 @@ Registration creates an account only; it does not sign the user in or create a w
 Deleting a project permanently deletes its tasks. The web client must ask for confirmation before deletion. See [ADR 0004](decisions/0004-project-deletion.md).
 
 Users can also permanently delete tasks, calendar events, spreadsheets, and spreadsheet rows after confirming in the web client. Deleting a spreadsheet deletes its columns and rows. Deletion requires access to the item's workspace.
+
+### Account profile photos
+
+Each account can keep one private JPEG, PNG, or WebP profile photo up to 2 MiB. Users can replace or remove it; the workspace uses the existing initials fallback when no photo is set. The API serves the photo only through the authenticated account and does not cache it. See [ADR 0012](decisions/0012-store-small-profile-photos-in-postgresql.md).
 
 The calendar opens on the current date in the browser's time zone. In Brazilian Portuguese, weeks start on Sunday and the event date field uses DD/MM/YYYY. The English event date field uses MM/DD/YYYY. Events use a calendar date without a time of day. After creating an event, the calendar moves to its saved date.
 

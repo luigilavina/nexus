@@ -112,11 +112,22 @@ model User {
   passwordHash String                @map("password_hash")
   createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   sessions     Session[]
+  profilePhoto ProfilePhoto?
   memberships  WorkspaceMembership[]
   agentRuns    AgentRun[]            @relation("AgentRunInitiator")
   agentEvents  AgentAuditEvent[]     @relation("AgentAuditActor")
 
   @@map("users")
+}
+
+model ProfilePhoto {
+  userId    String   @id @map("user_id") @db.Uuid
+  imageData Bytes    @map("image_data") @db.ByteA
+  mediaType String   @map("media_type") @db.VarChar(30)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profile_photos")
 }
 
 model Session {

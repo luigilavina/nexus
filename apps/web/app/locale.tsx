@@ -55,6 +55,32 @@ const portugueseCopy: Record<string, string> = {
 		"Deixe em branco para usar seu e-mail.",
 	"Save changes": "Salvar alterações",
 	"Profile updated.": "Perfil atualizado.",
+	"Profile photo": "Foto de perfil",
+	"Use a JPEG, PNG, or WebP image up to 2 MiB.":
+		"Use uma imagem JPEG, PNG ou WebP de até 2 MiB.",
+	"Choose a profile photo": "Escolher uma foto de perfil",
+	"Loading profile photo": "Carregando foto de perfil.",
+	"Choose a JPEG, PNG, or WebP image.": "Escolha uma imagem JPEG, PNG ou WebP.",
+	"The photo must be 2 MiB or smaller.": "A foto deve ter no máximo 2 MiB.",
+	"Choose a valid JPEG, PNG, or WebP image.":
+		"Escolha uma imagem JPEG, PNG ou WebP válida.",
+	"Nexus could not load your profile photo. Try again later.":
+		"Não foi possível carregar sua foto de perfil. Tente novamente mais tarde.",
+	"Nexus could not save your profile photo. Try again later.":
+		"Não foi possível salvar sua foto de perfil. Tente novamente mais tarde.",
+	"Nexus could not confirm the photo update. Reload your profile before trying again.":
+		"Não foi possível confirmar a foto. Recarregue seu perfil antes de tentar novamente.",
+	"Profile photo updated.": "Foto de perfil atualizada.",
+	"Remove photo": "Remover foto",
+	"Confirm profile photo removal": "Confirmar remoção da foto de perfil",
+	"Remove this photo from your profile?":
+		"Remover esta foto do seu perfil?",
+	"Removing photo": "Removendo foto",
+	"Profile photo removed.": "Foto de perfil removida.",
+	"Nexus could not remove your profile photo. Try again later.":
+		"Não foi possível remover sua foto de perfil. Tente novamente mais tarde.",
+	"Nexus could not confirm the photo removal. Reload your profile before trying again.":
+		"Não foi possível confirmar a remoção da foto. Recarregue seu perfil antes de tentar novamente.",
 	"Enter a name from 1 to 80 characters.":
 		"Digite um nome com até 80 caracteres.",
 	"Nexus could not save your profile. Try again later.":
