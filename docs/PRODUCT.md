@@ -9,6 +9,7 @@ An intelligent workspace and productivity platform for individuals and small tea
 4. Analytics: task counts, completion rates, overdue items, activity over time and filters with SQL aggregations and charts.
 5. Smart tables: typed customizable columns, rows, sorting, filtering, CSV import/export, basic formulas and charts. Not a full spreadsheet engine.
 6. AI assistant: summarize work and suggest priorities; structured outputs and tool calling. Agent reads authorized tasks and calendar, proposes a schedule, requests explicit approval before mutations, validates actions and records an audit trail. RAG, embeddings, MCP and automations only after core functionality.
+7. Personal finance: manually record income and expenses in a private workspace, with a category, date, and optional description. The initial scope uses BRL and does not connect to banks or process payments.
 
 ## MVP
 
@@ -45,6 +46,10 @@ Tasks use the statuses `TODO`, `IN_PROGRESS`, and `DONE`; new tasks default to `
 ### Task due dates
 
 Due dates are optional calendar dates in `YYYY-MM-DD` format. They have no time of day or time zone; new tasks have no due date, and clients clear a due date by setting it to `null`. See [ADR 0006](decisions/0006-task-due-dates.md).
+
+### Personal finance
+
+The initial finance scope stores manually entered income and expense records in the member's private workspace. Amounts are positive integer cents in BRL; each record has a category and calendar date, with an optional description. Bank connections, payment processing, recurring transactions, budgets, currency conversion, and tax advice are outside this initial scope.
 
 Product scope and roadmap changes require owner approval.
 

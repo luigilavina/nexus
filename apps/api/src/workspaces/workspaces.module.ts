@@ -4,6 +4,8 @@ import { DatabaseModule } from "../database/database.module";
 import { WorkspaceService } from "./workspace.service";
 import { WorkspaceEventsController } from "./workspace-events.controller";
 import { WorkspaceEventsService } from "./workspace-events.service";
+import { WorkspaceFinanceController } from "./workspace-finance.controller";
+import { WorkspaceFinanceService } from "./workspace-finance.service";
 import { WorkspaceTableColumnsController } from "./workspace-table-columns.controller";
 import { WorkspaceTableColumnsService } from "./workspace-table-columns.service";
 import { WorkspaceTableRowsController } from "./workspace-table-rows.controller";
@@ -17,6 +19,7 @@ import { WorkspacesController } from "./workspaces.controller";
   controllers: [
     WorkspacesController,
     WorkspaceEventsController,
+    WorkspaceFinanceController,
     WorkspaceTablesController,
     WorkspaceTableColumnsController,
     WorkspaceTableRowsController,
@@ -24,6 +27,7 @@ import { WorkspacesController } from "./workspaces.controller";
   providers: [
     WorkspaceService,
     WorkspaceEventsService,
+    WorkspaceFinanceService,
     WorkspaceTablesService,
     WorkspaceTableColumnsService,
     WorkspaceTableRowsService,
