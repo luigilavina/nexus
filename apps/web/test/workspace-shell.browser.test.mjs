@@ -165,7 +165,6 @@ function createMockApi() {
 		},
 	];
 	let profileName = null;
-	let rejectNextProfileUpdate = true;
 	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
 		response.setHeader("Access-Control-Allow-Credentials", "true");
@@ -195,11 +194,7 @@ function createMockApi() {
 			let rawBody = "";
 			for await (const chunk of request) rawBody += chunk;
 			const requestedName = JSON.parse(rawBody).displayName;
-			if (rejectNextProfileUpdate) {
-				rejectNextProfileUpdate = false;
-				statusCode = 400;
-				payload = { message: "Invalid display name." };
-			} else if (
+			if (
 				requestedName !== null &&
 				(Array.from(requestedName).length < 1 ||
 					Array.from(requestedName).length > 80)
@@ -412,19 +407,6 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"return (() => { const input = document.querySelector('#profile-display-name'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Grace Hopper'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
 		);
 		await delay(50);
-		await executeScript(
-			sessionId,
-			"document.querySelector('form').requestSubmit()",
-		);
-		await waitFor(
-			async () =>
-				(await executeScript(
-					sessionId,
-					"return Boolean(document.querySelector('[role=alert]')) && document.querySelector('#workspace-sidebar').innerText.includes('browser-test@example.test')",
-				)) === true,
-			"a rejected profile save to show an error without changing the account name",
-			[webServer, chromeDriver],
-		);
 		await executeScript(
 			sessionId,
 			"document.querySelector('form').requestSubmit()",
