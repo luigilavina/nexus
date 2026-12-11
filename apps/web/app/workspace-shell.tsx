@@ -153,7 +153,9 @@ export default function WorkspaceShell({
 					className="h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12"
 					key={activeView}
 				>
-					<header className="mx-auto mb-5 flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 pb-4">
+					<header
+						className={`mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 pb-4 ${desktopNavigationVisible ? "mx-auto max-w-[1440px]" : ""}`}
+					>
 						<div className="flex min-w-0 items-center gap-3">
 							<button
 								aria-controls="workspace-sidebar"
