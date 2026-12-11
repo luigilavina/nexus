@@ -670,6 +670,132 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		assert.equal(mockApi.getProfilePhoto(), null);
 		await executeScript(
 			sessionId,
+			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); document.querySelector('#workspace-sidebar button[data-workspace-view=calendar]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#workspace-sidebar button[data-workspace-view=calendar].text-indigo-700') || [...document.querySelectorAll('summary')].some((summary) => summary.textContent.includes('Agenda do espaço')))",
+				)) === true,
+			"the Brazilian Portuguese calendar view to open",
+			[webServer, chromeDriver],
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('[data-calendar-date]'))",
+				)) === true,
+			"the calendar data to load",
+			[webServer, chromeDriver],
+		);
+		const currentDate = await executeScript(
+			sessionId,
+			"return ({ month: new Date().getMonth(), year: new Date().getFullYear() })",
+		);
+		const newYearsDay = `${currentDate.year}-01-01`;
+		const newYearsDaySelector = `[data-calendar-marker="${newYearsDay}"][data-marker-kind="holiday"]`;
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Mês').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('[data-calendar-weekday]')?.dataset.calendarWeekday === 'Dom'",
+				)) === true,
+			"Brazilian Portuguese month view to start on Sunday",
+			[webServer, chromeDriver],
+		);
+		for (let month = currentDate.month; month > 0; month -= 1) {
+			const previousTitle = await executeScript(
+				sessionId,
+				"return document.querySelector('h3[aria-live=polite]')?.textContent.trim()",
+			);
+			await executeScript(
+				sessionId,
+				"[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Anterior').click()",
+			);
+			await waitFor(
+				async () =>
+					(await executeScript(
+						sessionId,
+						`return document.querySelector('h3[aria-live=polite]')?.textContent.trim() !== ${JSON.stringify(previousTitle)}`,
+					)) === true,
+				"the calendar to navigate to the previous month",
+				[webServer, chromeDriver],
+			);
+		}
+		const calendarLocaleViews = [
+			{
+				locale: "pt-BR",
+				labels: ["Dia", "Semana", "Mês"],
+				kind: "Feriado nacional",
+				name: "Confraternização Universal",
+			},
+			{
+				locale: "en",
+				labels: ["Day", "Week", "Month"],
+				kind: "Federal holiday",
+				name: "New Year's Day",
+			},
+		];
+		for (const [localeIndex, calendarLocale] of calendarLocaleViews.entries()) {
+			if (localeIndex === 1) {
+				await executeScript(
+					sessionId,
+					"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'EN').click()",
+				);
+				await waitFor(
+					async () =>
+						(await executeScript(
+							sessionId,
+							"return [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Day')",
+						)) === true,
+					"calendar controls to follow the English locale",
+					[webServer, chromeDriver],
+				);
+			}
+			for (const [modeIndex, label] of calendarLocale.labels.entries()) {
+				await executeScript(
+					sessionId,
+					`[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === ${JSON.stringify(label)}).click()`,
+				);
+				await waitFor(
+					async () =>
+						(await executeScript(
+							sessionId,
+							`return Boolean(document.querySelector(${JSON.stringify(newYearsDaySelector)}))`,
+						)) === true,
+					`${calendarLocale.locale} ${label.toLowerCase()} view to show the New Year's Day marker`,
+					[webServer, chromeDriver],
+				);
+				const marker = await executeScript(
+					sessionId,
+					`const item = document.querySelector(${JSON.stringify(newYearsDaySelector)}); return { label: item?.getAttribute('aria-label'), date: item?.closest('[data-calendar-date]')?.dataset.calendarDate, decoration: item?.closest('[data-calendar-date]')?.className, weekday: document.querySelector('[data-calendar-weekday]')?.dataset.calendarWeekday, firstDate: document.querySelector('[data-calendar-date]')?.dataset.calendarDate }`,
+				);
+				assert.ok(marker.label.includes(calendarLocale.name));
+				assert.ok(marker.label.includes(calendarLocale.kind));
+				assert.equal(marker.date, newYearsDay);
+				assert.ok(marker.decoration.includes("bg-amber-50"));
+				if (modeIndex === 2) {
+					assert.equal(
+						marker.weekday,
+						calendarLocale.locale === "pt-BR" ? "Dom" : "Sun",
+					);
+				}
+				if (modeIndex === 1) {
+					assert.equal(
+						new Date(`${marker.firstDate}T00:00:00Z`).getUTCDay(),
+						0,
+					);
+				}
+			}
+		}
+		await executeScript(
+			sessionId,
 			"[...document.querySelectorAll('#workspace-sidebar button')].find((button) => button.textContent.trim() === 'PT').click(); document.querySelector('#workspace-sidebar button[data-workspace-view=home]').click()",
 		);
 		await executeScript(
