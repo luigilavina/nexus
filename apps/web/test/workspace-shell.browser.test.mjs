@@ -149,10 +149,28 @@ async function pressEnter(sessionId) {
 }
 
 function createMockApi() {
-	const server = createServer((request, response) => {
+	const today = new Date();
+	const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+	let financeTransactions = [
+		{
+			id: "finance-salary",
+			workspaceId,
+			type: "INCOME",
+			amountCents: 5000,
+			category: "Salary",
+			transactionDate: todayKey,
+			description: null,
+			createdAt: today.toISOString(),
+			updatedAt: today.toISOString(),
+		},
+	];
+	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
 		response.setHeader("Access-Control-Allow-Credentials", "true");
-		response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+		response.setHeader(
+			"Access-Control-Allow-Methods",
+			"GET, POST, PATCH, DELETE, OPTIONS",
+		);
 		response.setHeader("Access-Control-Allow-Headers", "content-type");
 		response.setHeader("Vary", "Origin");
 
@@ -163,6 +181,7 @@ function createMockApi() {
 
 		const url = new URL(request.url ?? "/", `http://localhost:${apiPort}`);
 		let payload = [];
+		let statusCode = 200;
 
 		if (url.pathname === "/auth/session") {
 			payload = { id: userId, email: "browser-test@example.test" };
@@ -190,9 +209,59 @@ function createMockApi() {
 					createdTasks: 0,
 				};
 			});
+		} else if (
+			url.pathname === `/workspaces/${workspaceId}/finance/transactions`
+		) {
+			if (request.method === "GET") {
+				payload = financeTransactions;
+			} else if (request.method === "POST") {
+				let rawBody = "";
+				for await (const chunk of request) rawBody += chunk;
+				const body = JSON.parse(rawBody);
+				const timestamp = new Date().toISOString();
+				payload = {
+					id: `finance-${Date.now()}`,
+					workspaceId,
+					...body,
+					createdAt: timestamp,
+					updatedAt: timestamp,
+				};
+				financeTransactions.push(payload);
+				statusCode = 201;
+			} else {
+				statusCode = 405;
+			}
+		} else if (
+			url.pathname.startsWith(
+				`/workspaces/${workspaceId}/finance/transactions/`,
+			)
+		) {
+			const id = url.pathname.split("/").at(-1);
+			const index = financeTransactions.findIndex((item) => item.id === id);
+			if (index < 0) {
+				statusCode = 404;
+			} else if (request.method === "PATCH") {
+				let rawBody = "";
+				for await (const chunk of request) rawBody += chunk;
+				const body = JSON.parse(rawBody);
+				financeTransactions[index] = {
+					...financeTransactions[index],
+					...body,
+					updatedAt: new Date().toISOString(),
+				};
+				payload = financeTransactions[index];
+			} else if (request.method === "DELETE") {
+				financeTransactions = financeTransactions.filter(
+					(item) => item.id !== id,
+				);
+				response.writeHead(204).end();
+				return;
+			} else {
+				statusCode = 405;
+			}
 		}
 
-		response.writeHead(200, { "content-type": "application/json" });
+		response.writeHead(statusCode, { "content-type": "application/json" });
 		response.end(JSON.stringify(payload));
 	});
 
@@ -503,6 +572,162 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		assert.ok(closedFromButton.railLeft < -100);
 		assert.equal(closedFromButton.documentWidth, 390);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('main button[aria-controls=\"workspace-sidebar\"]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left === 0",
+				)) === true,
+			"the mobile sidebar before opening Finance",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('#workspace-sidebar button[data-workspace-view=finance]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#finance-transactions-title') && document.querySelector('[data-testid=finance-income-total]'))",
+				)) === true,
+			"the Finance screen to load in the mobile viewport",
+			[webServer, chromeDriver],
+		);
+		assert.equal(
+			await executeScript(
+				sessionId,
+				"return document.documentElement.scrollWidth === 390",
+			),
+			true,
+		);
+		assert.equal(
+			await executeScript(
+				sessionId,
+				"return document.querySelector('[data-testid=finance-income-total]').textContent.replaceAll('\\u00a0', ' ')",
+			),
+			"R$ 50,00",
+		);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('[data-testid=finance-new-transaction]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#finance-amount'))",
+				)) === true,
+			"the finance entry form to open",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"return (() => { const set = (selector, value) => { const element = document.querySelector(selector); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set; setter.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }; set('#finance-amount', '12,34'); set('#finance-category', 'Market'); set('#finance-description', 'Weekly food'); document.querySelector('form').requestSubmit(); return true; })()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.body.innerText.includes('Market') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('12,34')",
+				)) === true,
+			"the saved expense and monthly summary to appear",
+			[webServer, chromeDriver],
+		);
+
+		await executeScript(
+			sessionId,
+			"return (() => { const row = [...document.querySelectorAll('li')].find((item) => item.innerText.includes('Market')); row.querySelector('button').click(); const input = document.querySelector('#finance-amount'); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set; setter.call(input, '15,00'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); const category = document.querySelector('#finance-category'); const categorySetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(category), 'value').set; categorySetter.call(category, 'Groceries'); category.dispatchEvent(new Event('input', { bubbles: true })); category.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.body.innerText.includes('Groceries') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('15,00')",
+				)) === true,
+			"the edited transaction and revised total to appear",
+			[webServer, chromeDriver],
+		);
+
+		await executeScript(
+			sessionId,
+			"return (() => { const row = [...document.querySelectorAll('li')].find((item) => item.innerText.includes('Groceries')); row.querySelector('button[aria-haspopup=dialog]').click(); return true; })()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('dialog[role=alertdialog][open]'))",
+				)) === true,
+			"the finance deletion confirmation to open",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('dialog[role=alertdialog] button:last-child').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return !document.body.innerText.includes('Groceries') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('0,00')",
+				)) === true,
+			"the deleted transaction to disappear and monthly totals to reset",
+			[webServer, chromeDriver],
+		);
+
+		await executeScript(
+			sessionId,
+			"document.querySelector('main button[aria-controls=\"workspace-sidebar\"]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left === 0",
+				)) === true,
+			"the mobile sidebar before changing locale",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('#workspace-sidebar fieldset button')].find((button) => button.textContent.trim() === 'EN').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.body.innerText.includes('Income this month')",
+				)) === true,
+			"finance labels to follow English locale",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('#workspace-sidebar button[aria-label*=\"Close navigation\"]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left < -100",
+				)) === true,
+			"the mobile sidebar to close after changing locale",
+			[webServer, chromeDriver],
+		);
+		assert.equal(
+			await executeScript(
+				sessionId,
+				"return document.documentElement.scrollWidth === 390",
+			),
+			true,
+		);
 	} finally {
 		if (sessionId) {
 			await webdriverRequest(

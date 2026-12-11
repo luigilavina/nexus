@@ -8,6 +8,7 @@ export type WorkspaceView =
 	| "projects"
 	| "calendar"
 	| "tables"
+	| "finance"
 	| "assistant";
 
 interface WorkspaceShellProps {
@@ -25,6 +26,7 @@ const navigation: { id: WorkspaceView; label: string; icon: string }[] = [
 	{ id: "projects", label: "Projects", icon: "projects" },
 	{ id: "calendar", label: "Calendar", icon: "calendar" },
 	{ id: "tables", label: "Smart tables", icon: "tables" },
+	{ id: "finance", label: "Finance", icon: "finance" },
 	{ id: "assistant", label: "Assistant", icon: "conversations" },
 ];
 
@@ -237,6 +239,7 @@ export default function WorkspaceShell({
 							<button
 								aria-current={activeView === item.id ? "page" : undefined}
 								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${activeView === item.id ? "bg-indigo-400/20 text-white ring-1 ring-inset ring-indigo-300/25" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
+				data-workspace-view={item.id}
 								key={item.id}
 								onClick={() => navigate(item.id)}
 								type="button"
@@ -251,21 +254,7 @@ export default function WorkspaceShell({
 								) : null}
 							</button>
 						))}
-						<div
-							aria-disabled="true"
-							className="flex items-center gap-2 px-3 py-2.5 text-sm text-slate-500"
-							aria-describedby="finance-coming-soon"
-						>
-							<WorkspaceIcon name="finance" />
-							<span>{t("Finance")}</span>
-							<span className="ml-auto rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-								{t("Coming soon")}
-							</span>
-						</div>
 					</nav>
-					<p className="sr-only" id="finance-coming-soon">
-						{t("Coming soon")}
-					</p>
 
 					<div className="mb-6 mt-6 border-t border-white/10 px-3 pt-4">
 						<p className="text-xs font-semibold text-slate-300">
