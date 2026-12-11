@@ -165,6 +165,7 @@ function createMockApi() {
 		},
 	];
 	let profileName = null;
+	const profileUpdateRequests = [];
 	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
 		response.setHeader("Access-Control-Allow-Credentials", "true");
@@ -209,6 +210,7 @@ function createMockApi() {
 					displayName: profileName,
 				};
 			}
+			profileUpdateRequests.push({ requestedName, statusCode });
 		} else if (url.pathname === "/workspaces") {
 			payload = [{ id: workspaceId, name: "Mock workspace" }];
 		} else if (url.pathname.endsWith("/analytics/tasks")) {
@@ -289,6 +291,8 @@ function createMockApi() {
 		response.end(JSON.stringify(payload));
 	});
 
+	server.profileUpdateRequests = profileUpdateRequests;
+	server.getProfileName = () => profileName;
 	return server;
 }
 
@@ -411,14 +415,32 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			sessionId,
 			"document.querySelector('form').requestSubmit()",
 		);
-		await waitFor(
-			async () =>
-				(await executeScript(
-					sessionId,
-					"return document.body.innerText.includes('Perfil atualizado.') && document.querySelector('#workspace-sidebar').innerText.includes('Grace Hopper')",
-				)) === true,
-			"the profile name to save and appear in the account area",
-			[webServer, chromeDriver],
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			if (mockApi.profileUpdateRequests.length > 0) break;
+			await delay(100);
+		}
+		assert.deepEqual(mockApi.profileUpdateRequests, [
+			{ requestedName: "Grace Hopper", statusCode: 200 },
+		]);
+		assert.equal(mockApi.getProfileName(), "Grace Hopper");
+		let profileSavedInUi = false;
+		let profileUiState;
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			profileUiState = await executeScript(
+				sessionId,
+				"return { message: document.querySelector('[role=status]')?.textContent.trim(), sidebar: document.querySelector('#workspace-sidebar').innerText }",
+			);
+			profileSavedInUi =
+				(profileUiState.message?.includes("Perfil atualizado.") ||
+					profileUiState.message?.includes("Profile updated.")) &&
+				profileUiState.sidebar.includes("Grace Hopper");
+			if (profileSavedInUi) break;
+			await delay(100);
+		}
+		assert.equal(
+			profileSavedInUi,
+			true,
+			JSON.stringify({ profileUiState, profileName: mockApi.getProfileName() }),
 		);
 		await executeScript(
 			sessionId,
