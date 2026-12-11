@@ -643,7 +643,20 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 
 		await executeScript(
 			sessionId,
-			"return (() => { const row = [...document.querySelectorAll('li')].find((item) => item.innerText.includes('Market')); row.querySelector('button').click(); const input = document.querySelector('#finance-amount'); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set; setter.call(input, '15,00'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); const category = document.querySelector('#finance-category'); const categorySetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(category), 'value').set; categorySetter.call(category, 'Groceries'); category.dispatchEvent(new Event('input', { bubbles: true })); category.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
+			"[...document.querySelectorAll('li')].find((item) => item.innerText.includes('Market')).querySelector('button').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('#finance-form-title')?.innerText.includes('Update transaction') && document.querySelector('#finance-amount'))",
+				)) === true,
+			"the finance edit form to open",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"return (() => { const input = document.querySelector('#finance-amount'); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set; setter.call(input, '15,00'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); const category = document.querySelector('#finance-category'); const categorySetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(category), 'value').set; categorySetter.call(category, 'Groceries'); category.dispatchEvent(new Event('input', { bubbles: true })); category.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
 		);
 		await waitFor(
 			async () =>
