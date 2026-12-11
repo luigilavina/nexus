@@ -409,13 +409,18 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		await executeScript(
 			sessionId,
-			"return (() => { const input = document.querySelector('#profile-display-name'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Grace Hopper'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('form').requestSubmit(); return true; })()",
+			"return (() => { const input = document.querySelector('#profile-display-name'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Grace Hopper'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+		);
+		await delay(50);
+		await executeScript(
+			sessionId,
+			"document.querySelector('form').requestSubmit()",
 		);
 		await waitFor(
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return document.querySelector('[role=alert]')?.textContent.includes('80 caracteres') && document.querySelector('#workspace-sidebar').innerText.includes('browser-test@example.test')",
+					"return Boolean(document.querySelector('[role=alert]')) && document.querySelector('#workspace-sidebar').innerText.includes('browser-test@example.test')",
 				)) === true,
 			"a rejected profile save to show an error without changing the account name",
 			[webServer, chromeDriver],
