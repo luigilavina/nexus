@@ -354,6 +354,81 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"signed-in mock workspace shell",
 			[webServer, chromeDriver],
 		);
+		await executeScript(sessionId, "window.localStorage.removeItem('nexus.theme')");
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('[data-testid=theme-toggle][aria-pressed]') && document.querySelector('#workspace-sidebar'))",
+				)) === true,
+			"the theme control to load without a saved preference",
+			[webServer, chromeDriver],
+		);
+		const systemTheme = await executeScript(
+			sessionId,
+			"return ({ theme: document.documentElement.dataset.theme, system: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', saved: window.localStorage.getItem('nexus.theme') })",
+		);
+		assert.equal(systemTheme.theme, systemTheme.system);
+		assert.equal(systemTheme.saved, null);
+
+		const manuallySelectedTheme = systemTheme.theme === "dark" ? "light" : "dark";
+		await executeScript(
+			sessionId,
+			"document.querySelector('[data-testid=theme-toggle]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					`return document.documentElement.dataset.theme === '${manuallySelectedTheme}' && localStorage.getItem('nexus.theme') === '${manuallySelectedTheme}'`,
+				)) === true,
+			"the manually selected theme to be applied and saved",
+			[webServer, chromeDriver],
+		);
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/refresh`);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					`return document.documentElement.dataset.theme === '${manuallySelectedTheme}' && Boolean(document.querySelector('[data-testid=theme-toggle][aria-pressed]'))`,
+				)) === true,
+			"the manually selected theme to persist across reloads",
+			[webServer, chromeDriver],
+		);
+		const persistedTheme = await executeScript(
+			sessionId,
+			"return ({ theme: document.documentElement.dataset.theme, system: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', pressed: document.querySelector('[data-testid=theme-toggle]').getAttribute('aria-pressed') })",
+		);
+		assert.equal(persistedTheme.theme, manuallySelectedTheme);
+		assert.notEqual(persistedTheme.theme, persistedTheme.system);
+		assert.equal(persistedTheme.pressed, String(manuallySelectedTheme === "dark"));
+		if (persistedTheme.theme !== "dark") {
+			await executeScript(
+				sessionId,
+				"document.querySelector('[data-testid=theme-toggle]').click()",
+			);
+			await waitFor(
+				async () =>
+					(await executeScript(
+						sessionId,
+						"return document.documentElement.dataset.theme === 'dark'",
+					)) === true,
+				"the dark theme to be enabled for the cross-view browser checks",
+				[webServer, chromeDriver],
+			);
+		}
+		assert.deepEqual(
+			await executeScript(
+				sessionId,
+				"return ({ visible: document.querySelector('[data-testid=theme-toggle]').textContent.trim(), label: document.querySelector('[data-testid=theme-toggle]').getAttribute('aria-label'), background: getComputedStyle(document.body).backgroundColor })",
+			),
+			{
+				visible: "Tema escuro",
+				label: "Ativar tema claro",
+				background: "rgb(11, 17, 32)",
+			},
+		);
 
 		for (const width of [1024, 1440, 2340]) {
 			await webdriverRequest(
@@ -787,6 +862,13 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				)) === true,
 			"finance labels to follow English locale",
 			[webServer, chromeDriver],
+		);
+		assert.deepEqual(
+			await executeScript(
+				sessionId,
+				"return ({ visible: document.querySelector('[data-testid=theme-toggle]').textContent.trim(), label: document.querySelector('[data-testid=theme-toggle]').getAttribute('aria-label') })",
+			),
+			{ visible: "Dark theme", label: "Switch to light theme" },
 		);
 		await executeScript(
 			sessionId,

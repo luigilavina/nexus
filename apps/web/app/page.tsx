@@ -1386,7 +1386,7 @@ export default function Home() {
 			</div>
 		</WorkspaceShell>
 	) : (
-		<main className="relative min-h-screen overflow-hidden bg-[#f5f6fb] px-4 py-5 text-slate-900 sm:px-8 sm:py-8">
+		<main className="workspace-canvas relative min-h-screen overflow-hidden px-4 py-5 text-slate-900 sm:px-8 sm:py-8">
 			<div
 				aria-hidden="true"
 				className="pointer-events-none absolute -left-28 top-28 h-80 w-80 rounded-full bg-indigo-200/40 blur-3xl"

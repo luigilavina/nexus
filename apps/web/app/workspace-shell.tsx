@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 import { useLocale } from "./locale";
+import { useTheme } from "./theme";
 
 export type WorkspaceView =
 	| "home"
@@ -113,6 +114,47 @@ export function LanguageControl() {
 	);
 }
 
+function ThemeControl() {
+	const { ready, theme, toggleTheme } = useTheme();
+	const { t } = useLocale();
+	const label = ready
+		? t(theme === "dark" ? "Switch to light theme" : "Switch to dark theme")
+		: t("Theme");
+
+	return (
+		<button
+			aria-label={label}
+			aria-pressed={ready ? theme === "dark" : undefined}
+			className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:cursor-wait disabled:opacity-60"
+			data-testid="theme-toggle"
+			disabled={!ready}
+			onClick={toggleTheme}
+			type="button"
+		>
+			<svg
+				aria-hidden="true"
+				className="size-4"
+				fill="none"
+				stroke="currentColor"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+				strokeWidth="1.7"
+				viewBox="0 0 24 24"
+			>
+				{theme === "dark" ? (
+					<>
+						<circle cx="12" cy="12" r="4" />
+						<path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+					</>
+				) : (
+					<path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
+				)}
+			</svg>
+			<span>{ready ? t(theme === "dark" ? "Dark theme" : "Light theme") : t("Theme")}</span>
+		</button>
+	);
+}
+
 export default function WorkspaceShell({
 	activeView,
 	onViewChange,
@@ -136,7 +178,7 @@ export default function WorkspaceShell({
 	}
 
 	return (
-		<div className="fixed inset-0 isolate overflow-hidden bg-[#f6f7fb] text-slate-900">
+		<div className="workspace-canvas fixed inset-0 isolate overflow-hidden text-slate-900">
 			{mobileNavigationOpen ? (
 				<button
 					aria-label={t("Close navigation")}
@@ -152,7 +194,8 @@ export default function WorkspaceShell({
 					className={`hidden h-full shrink-0 transition-[width] duration-200 lg:block ${desktopNavigationVisible ? "w-[286px]" : "w-0"}`}
 				/>
 				<main
-					className="h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12"
+					className="workspace-content h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12"
+					id="workspace-content"
 					key={activeView}
 				>
 					<header
@@ -270,6 +313,12 @@ export default function WorkspaceShell({
 								{t("Language")}
 							</span>
 							<LanguageControl />
+						</div>
+						<div className="mt-3 flex items-center justify-between gap-2 px-1">
+							<span className="px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+								{t("Theme")}
+							</span>
+							<ThemeControl />
 						</div>
 						<div className="mt-4 flex min-w-0 items-center gap-3 rounded-xl bg-white/5 px-3 py-3">
 							<div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-400/20 text-xs font-bold text-indigo-200">
