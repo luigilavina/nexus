@@ -314,6 +314,17 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"Next.js production server",
 			[webServer],
 		);
+		const webSecurityResponse = await fetch(webOrigin);
+		assert.equal(webSecurityResponse.status, 200);
+		for (const [name, value] of Object.entries({
+			"x-content-type-options": "nosniff",
+			"x-frame-options": "DENY",
+			"referrer-policy": "strict-origin-when-cross-origin",
+			"permissions-policy": "camera=(), microphone=(), geolocation=()",
+		})) {
+			assert.equal(webSecurityResponse.headers.get(name), value);
+		}
+		assert.equal(webSecurityResponse.headers.get("x-powered-by"), null);
 
 		await waitFor(
 			async () => {

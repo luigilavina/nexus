@@ -5,6 +5,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../dist/app.module.js";
 import { getSessionCookieName } from "../dist/auth/session-security.js";
 import { configureCors } from "../dist/cors.config.js";
+import { configureHttpSecurity } from "../dist/http-security.config.js";
 import { PrismaService } from "../dist/prisma.service.js";
 
 function deriveArgon2id(password, salt) {
@@ -28,6 +29,7 @@ test("registration, authentication, and private workspace authorization are enfo
   const app = await NestFactory.create(AppModule, {
     logger: false,
   });
+  configureHttpSecurity(app);
   configureCors(app);
   context.after(() => app.close());
 
