@@ -649,7 +649,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return Boolean(document.querySelector('#finance-form-title')?.innerText.includes('Update transaction') && document.querySelector('#finance-amount'))",
+					"return document.querySelector('#finance-amount')?.value === '12,34'",
 				)) === true,
 			"the finance edit form to open",
 			[webServer, chromeDriver],
