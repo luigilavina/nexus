@@ -576,7 +576,7 @@ export default function WorkspaceFinance({
 						</button>
 					</div>
 				) : visibleTransactions.length === 0 ? (
-					<div className="px-5 py-12 text-center sm:px-8 sm:py-16">
+					<div className="px-5 py-12 text-center sm:px-8 sm:py-16" data-testid="finance-empty-state">
 						<span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-2xl bg-indigo-50 text-xl text-indigo-600">↗</span>
 						<h4 className="mt-4 text-base font-semibold text-slate-900">
 							{filter === "ALL" ? t("No transactions for this month.") : t("No matching transactions.")}

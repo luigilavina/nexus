@@ -395,6 +395,47 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			assert.equal(opened.mainLeft, 286);
 			assert.equal(opened.documentWidth, opened.viewport);
 
+			if (width === 1440) {
+				await executeScript(
+					sessionId,
+					"document.querySelector('#workspace-sidebar button[data-workspace-view=finance]').click()",
+				);
+				await waitFor(
+					async () =>
+						(await executeScript(
+							sessionId,
+							"return Boolean(document.querySelector('#finance-transactions-title') && document.querySelector('[data-testid=finance-income-total]'))",
+						)) === true,
+					"the Finance screen to load in a desktop viewport",
+					[webServer, chromeDriver],
+				);
+				const financeDesktop = await executeScript(
+					sessionId,
+					"return (() => { const ids = ['finance-income-total', 'finance-expenses-total', 'finance-balance-total']; const cards = ids.map((id) => document.querySelector('[data-testid=' + id + ']').parentElement.getBoundingClientRect()); return { width: document.documentElement.scrollWidth, cards: cards.map(({ left, top }) => ({ left, top })) }; })()",
+				);
+				assert.equal(financeDesktop.width, width);
+				assert.equal(financeDesktop.cards.length, 3);
+				assert.ok(financeDesktop.cards[0].left < financeDesktop.cards[1].left);
+				assert.ok(financeDesktop.cards[1].left < financeDesktop.cards[2].left);
+				assert.equal(
+					new Set(financeDesktop.cards.map(({ top }) => top)).size,
+					1,
+				);
+				await executeScript(
+					sessionId,
+					"document.querySelector('#workspace-sidebar button[data-workspace-view=home]').click()",
+				);
+				await waitFor(
+					async () =>
+						(await executeScript(
+							sessionId,
+							"return !document.querySelector('#finance-transactions-title')",
+						)) === true,
+					"the home screen to return after the desktop Finance check",
+					[webServer, chromeDriver],
+				);
+			}
+
 			if (width === 2340) {
 				await executeScript(
 					sessionId,
@@ -692,6 +733,32 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 					"return !document.body.innerText.includes('Groceries') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('0,00')",
 				)) === true,
 			"the deleted transaction to disappear and monthly totals to reset",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"[...document.querySelectorAll('li')].find((item) => item.innerText.includes('Salary')).querySelector('button[aria-haspopup=dialog]').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('dialog[role=alertdialog][open]'))",
+				)) === true,
+			"the seeded transaction deletion confirmation to open",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"document.querySelector('dialog[role=alertdialog] button:last-child').click()",
+		);
+		await waitFor(
+			async () =>
+				(await executeScript(
+					sessionId,
+					"return Boolean(document.querySelector('[data-testid=finance-empty-state]')) && document.querySelector('[data-testid=finance-income-total]').textContent.includes('0,00')",
+				)) === true,
+			"the empty Finance state to appear after the last transaction is deleted",
 			[webServer, chromeDriver],
 		);
 
