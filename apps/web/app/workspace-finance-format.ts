@@ -2,16 +2,37 @@ export type FinanceLocale = "en" | "pt-BR";
 
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 
+export function normalizeAmountDraft(
+	input: string,
+	locale: FinanceLocale,
+): string | null {
+	const pattern =
+		locale === "pt-BR"
+			? /^(?:\d{0,8}|\d{1,3}(?:\.\d{3}){1,2})(?:,\d{0,2})?$/
+			: /^(?:\d{0,8}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{0,2})?$/;
+	if (!pattern.test(input)) return null;
+
+	const value =
+		locale === "pt-BR"
+			? input.replaceAll(".", "").replace(",", ".")
+			: input.replaceAll(",", "");
+	return value.split(".")[0].length <= 8 ? value : null;
+}
+
+export function formatAmountDraft(value: string, locale: FinanceLocale): string {
+	const [whole, fraction] = value.split(".");
+	const group = locale === "pt-BR" ? "." : ",";
+	const decimal = locale === "pt-BR" ? "," : ".";
+	const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+	return fraction === undefined ? grouped : `${grouped}${decimal}${fraction}`;
+}
+
 export function parseAmountToCents(
 	input: string,
 	locale: FinanceLocale,
 ): number | null {
-	const value = input.trim();
-	const separator = locale === "pt-BR" ? "," : ".";
-	const escapedSeparator = separator === "." ? "\\." : ",";
-	const match = new RegExp(`^(\\d{1,8})(?:${escapedSeparator}(\\d{1,2}))?$`).exec(
-		value,
-	);
+	const value = normalizeAmountDraft(input.trim(), locale);
+	const match = value === null ? null : /^(\d{1,8})(?:\.(\d{0,2}))?$/.exec(value);
 	if (!match) return null;
 
 	const whole = Number(match[1]);
@@ -22,12 +43,8 @@ export function parseAmountToCents(
 		: null;
 }
 
-export function formatAmountInput(
-	amountCents: number,
-	locale: FinanceLocale,
-): string {
-	const value = (amountCents / 100).toFixed(2);
-	return locale === "pt-BR" ? value.replace(".", ",") : value;
+export function amountCentsToDraft(amountCents: number): string {
+	return (amountCents / 100).toFixed(2);
 }
 
 export function isFinanceDate(value: unknown): value is string {

@@ -1,14 +1,16 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "./locale";
 import DeleteAction from "./delete-action";
 import {
-	formatAmountInput,
+	amountCentsToDraft,
+	formatAmountDraft,
 	formatFinanceDate,
 	formatFinanceMonth,
 	getLocalMonthKey,
 	isFinanceDate,
+	normalizeAmountDraft,
 	parseAmountToCents,
 	shiftMonth,
 } from "./workspace-finance-format";
@@ -179,7 +181,7 @@ export default function WorkspaceFinance({
 		setEditingId(item.id);
 		setDraft({
 			type: item.type,
-			amount: formatAmountInput(item.amountCents, locale),
+			amount: amountCentsToDraft(item.amountCents),
 			category: item.category,
 			transactionDate: item.transactionDate,
 			description: item.description ?? "",
@@ -188,9 +190,46 @@ export default function WorkspaceFinance({
 		setFormOpen(true);
 	}
 
+	function changeAmount(event: ChangeEvent<HTMLInputElement>) {
+		const field = event.currentTarget;
+		const value = field.value;
+		const caret = field.selectionStart ?? value.length;
+		const group = locale === "pt-BR" ? "." : ",";
+		const inputType =
+			event.nativeEvent instanceof InputEvent ? event.nativeEvent.inputType : "";
+		// Editing a digit can leave the previous grouping temporarily out of place.
+		const editableValue =
+			inputType === "insertFromPaste" || inputType === "insertFromDrop"
+				? value
+				: value.replaceAll(group, "");
+		const amount = normalizeAmountDraft(editableValue, locale);
+		if (amount === null) return;
+
+		const display = formatAmountDraft(amount, locale);
+		if (display !== value) {
+			const rawPosition = value.slice(0, caret).replaceAll(group, "").length;
+			let position = 0;
+			let characters = 0;
+			while (position < display.length && characters < rawPosition) {
+				if (display[position] !== group) characters++;
+				position++;
+			}
+			if (
+				inputType === "deleteContentForward" &&
+				amount === draft.amount &&
+				display[position] === group
+			) {
+				position++;
+			}
+			field.value = display;
+			field.setSelectionRange(position, position);
+		}
+		setDraft((current) => ({ ...current, amount }));
+	}
+
 	async function saveTransaction(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const amountCents = parseAmountToCents(draft.amount, locale);
+		const amountCents = parseAmountToCents(draft.amount, "en");
 		const category = draft.category.trim();
 		const description = draft.description.trim();
 		if (
@@ -418,13 +457,10 @@ export default function WorkspaceFinance({
 								className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm tabular-nums text-slate-900 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
 								id="finance-amount"
 								inputMode="decimal"
-								maxLength={11}
-								onChange={(event) =>
-									setDraft((current) => ({ ...current, amount: event.target.value }))
-								}
+								onChange={changeAmount}
 								placeholder={locale === "pt-BR" ? "0,00" : "0.00"}
 								required
-								value={draft.amount}
+								value={formatAmountDraft(draft.amount, locale)}
 							/>
 						</label>
 						<label className="block text-sm font-medium text-slate-700" htmlFor="finance-category">

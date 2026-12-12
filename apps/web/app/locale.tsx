@@ -23,13 +23,17 @@ const portugueseCopy: Record<string, string> = {
 	"Your workspace is private to your account.":
 		"Seu espaço de trabalho é privado.",
 	"Create your private workspace": "Crie seu espaço de trabalho",
+	"Your private workspace holds your projects, calendar, and spreadsheets. You can add your first project after creating it.":
+		"Seu espaço de trabalho é privado e reúne projetos, agenda e planilhas. Depois de criar o espaço, você pode adicionar seu primeiro projeto.",
+	"Example: Personal workspace": "Exemplo: Meu espaço pessoal",
 	"Create workspace": "Criar espaço",
 	"Creating workspace…": "Criando espaço…",
 	"Workspace name": "Nome do espaço",
 	"Choose a workspace to see its projects.":
 		"Escolha um espaço para ver seus projetos.",
 	"Loading projects…": "Carregando projetos…",
-	"This workspace has no projects yet.": "Este espaço ainda não tem projetos.",
+	"This workspace has no projects yet. Enter a name below to create your first project.":
+		"Este espaço ainda não tem projetos. Digite um nome abaixo para criar seu primeiro projeto.",
 	"Project details": "Detalhes do projeto",
 	"Loading project details…": "Carregando detalhes do projeto…",
 	"Select a project to see its details.":

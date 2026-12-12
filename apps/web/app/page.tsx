@@ -629,6 +629,7 @@ export default function Home() {
 			setWorkspaceState({ status: "ready", items: [payload] });
 			saveSelectedWorkspaceId(payload.id);
 			setSelectedWorkspaceId(payload.id);
+			setActiveView("projects");
 		} catch {
 			setFeedback({
 				kind: "error",
@@ -957,7 +958,9 @@ export default function Home() {
 							{t("Create your private workspace")}
 						</h2>
 						<p className="mt-2 text-sm leading-6 text-slate-500">
-							{t("Your workspace is private to your account.")}
+							{t(
+								"Your private workspace holds your projects, calendar, and spreadsheets. You can add your first project after creating it.",
+							)}
 						</p>
 						<form className="mt-6 space-y-4" onSubmit={createWorkspace}>
 							<label
@@ -972,7 +975,7 @@ export default function Home() {
 								maxLength={100}
 								minLength={1}
 								onChange={(event) => setWorkspaceName(event.target.value)}
-								placeholder={t("Workspace name")}
+								placeholder={t("Example: Personal workspace")}
 								required
 								value={workspaceName}
 							/>
@@ -1156,6 +1159,13 @@ export default function Home() {
 											<h2 className="text-xl font-semibold">
 												{t("Your projects")}
 											</h2>
+											{projectState.status === "empty" ? (
+												<p className="mt-2 text-sm text-slate-600" role="status">
+													{t(
+														"This workspace has no projects yet. Enter a name below to create your first project.",
+													)}
+												</p>
+											) : null}
 										</div>
 										<button
 											className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700"
@@ -1247,14 +1257,7 @@ export default function Home() {
 												{t("Try again")}
 											</button>
 										</div>
-									) : projectState.status === "empty" ? (
-										<p
-											className="mt-5 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500"
-											role="status"
-										>
-											{t("This workspace has no projects yet.")}
-										</p>
-									) : (
+									) : projectState.status === "empty" ? null : (
 										<div className="mt-6 grid gap-6 xl:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.5fr)]">
 											<section
 												aria-label={t("Workspace projects")}
@@ -1432,15 +1435,15 @@ export default function Home() {
 					<span className="text-lg font-semibold tracking-tight">Nexus</span>
 				</a>
 				<div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/80 p-1.5 shadow-sm">
-					<span className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+					<span className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
 						{t("Language")}
 					</span>
-					<LanguageControl />
+					<LanguageControl appearance="surface" />
 				</div>
 			</header>
 			<div className="relative mx-auto grid min-h-[calc(100vh-112px)] max-w-7xl items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)] lg:gap-16 lg:py-14">
 				<section className="max-w-2xl">
-					<h1 className="max-w-xl text-3xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+					<h1 className="max-w-xl text-3xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
 						{t("A clearer space for your work.")}
 					</h1>
 					<p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
@@ -1470,7 +1473,7 @@ export default function Home() {
 				>
 					<div className="mb-7">
 						<h2
-							className="mt-2 text-2xl font-semibold tracking-tight text-slate-950"
+							className="mt-2 text-2xl font-semibold tracking-tight"
 							id="auth-heading"
 						>
 							{mode === "register" ? t("Create account") : t("Sign in")}
