@@ -931,11 +931,6 @@ export default function WorkspaceTaskCalendar({
 															title={t("Delete event")}
 														>
 															<TrashIcon />
-															<span className="hidden lg:inline">
-																{deletingEventId === event.id
-																	? t("Deleting…")
-																	: t("Delete")}
-															</span>
 														</DeleteAction>
 													</li>
 												))}
@@ -1041,9 +1036,6 @@ export default function WorkspaceTaskCalendar({
 														title={t("Delete event")}
 													>
 														<TrashIcon />
-														{deletingEventId === event.id
-															? t("Deleting…")
-															: t("Delete")}
 													</DeleteAction>
 												</li>
 											))}

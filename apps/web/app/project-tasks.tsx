@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	type DragEvent,
 	type FormEvent,
 	useCallback,
 	useEffect,
@@ -127,6 +128,10 @@ export default function ProjectTasks({
 	const [editedDueDate, setEditedDueDate] = useState("");
 	const [updating, setUpdating] = useState(false);
 	const [movingTaskId, setMovingTaskId] = useState("");
+	const [draggedTaskId, setDraggedTaskId] = useState("");
+	const [dragOverStatus, setDragOverStatus] = useState<Task["status"] | null>(
+		null,
+	);
 	const [statusFeedback, setStatusFeedback] = useState<Feedback | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const [detailFeedback, setDetailFeedback] = useState<Feedback | null>(null);
@@ -511,6 +516,19 @@ export default function ProjectTasks({
 		}
 	}
 
+	function dropTask(event: DragEvent<HTMLElement>, status: Task["status"]) {
+		event.preventDefault();
+		const taskId = event.dataTransfer.getData("text/plain") || draggedTaskId;
+		const task =
+			taskState.status === "ready"
+				? taskState.items.find((item) => item.id === taskId)
+				: undefined;
+
+		setDraggedTaskId("");
+		setDragOverStatus(null);
+		if (task) void moveTask(task, status);
+	}
+
 	async function deleteTask() {
 		if (taskDetailState.status !== "ready") return;
 
@@ -578,9 +596,12 @@ export default function ProjectTasks({
 
 	return (
 		<section aria-labelledby="tasks-heading" className="space-y-4">
-			<h3 className="font-medium" id="tasks-heading">
+			<h3 className="text-lg font-semibold" id="tasks-heading">
 				{t("Tasks")}
 			</h3>
+			<p className="text-sm text-slate-500">
+				{t("Drag task cards between columns to change status.")}
+			</p>
 			{deleteFeedback ? (
 				<p
 					className={`text-sm ${deleteFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
@@ -621,7 +642,7 @@ export default function ProjectTasks({
 					</button>
 				</div>
 			) : (
-				<div className="grid gap-4 md:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 overflow-x-auto pb-2 md:grid-cols-3">
 					{taskStatuses.map((status) => {
 						const tasks = taskState.items.filter(
 							(task) => task.status === status,
@@ -631,11 +652,18 @@ export default function ProjectTasks({
 						return (
 							<section
 								aria-labelledby={headingId}
-								className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"
+								className={`min-w-0 rounded-xl border bg-white p-4 transition-colors md:min-w-[18rem] ${dragOverStatus === status ? "border-brand-400 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200"}`}
+								onDragOver={(event) => {
+									if (!draggedTaskId) return;
+									event.preventDefault();
+									event.dataTransfer.dropEffect = "move";
+									setDragOverStatus(status);
+								}}
+								onDrop={(event) => dropTask(event, status)}
 								key={status}
 							>
 								<h4
-									className="mb-3 flex items-center justify-between font-medium"
+									className="mb-4 flex items-center justify-between text-lg font-semibold"
 									id={headingId}
 								>
 									<span>{t(taskStatusLabels[status])}</span>
@@ -653,10 +681,22 @@ export default function ProjectTasks({
 								{tasks.length === 0 ? (
 									<p className="text-sm text-slate-500">{t("No tasks")}</p>
 								) : (
-									<ul className="space-y-2">
+									<ul className="space-y-3">
 										{tasks.map((task) => (
 											<li
-												className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"
+												className={`space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 transition-opacity ${draggedTaskId === task.id ? "opacity-50" : ""}`}
+												draggable={
+													!submitting && !updating && !deleting && !movingTaskId
+												}
+												onDragEnd={() => {
+													setDraggedTaskId("");
+													setDragOverStatus(null);
+												}}
+												onDragStart={(event) => {
+													event.dataTransfer.effectAllowed = "move";
+													event.dataTransfer.setData("text/plain", task.id);
+													setDraggedTaskId(task.id);
+												}}
 												key={task.id}
 											>
 												<button
@@ -678,10 +718,10 @@ export default function ProjectTasks({
 													}}
 													type="button"
 												>
-													<span className="block text-left text-sm font-medium">
+													<span className="block cursor-grab text-left text-base font-semibold active:cursor-grabbing">
 														{task.title}
 													</span>
-													<span className="mt-1 block text-left text-xs text-slate-500">
+													<span className="mt-1 block text-left text-sm text-slate-500">
 														{t(taskPriorityLabels[task.priority])}
 														{task.dueDate
 															? `${t("Due")}: ${dueDateFormatter.format(new Date(`${task.dueDate}T00:00:00Z`))}`

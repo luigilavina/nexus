@@ -32,8 +32,8 @@ const portugueseCopy: Record<string, string> = {
 	"Choose a workspace to see its projects.":
 		"Escolha um espaço para ver seus projetos.",
 	"Loading projects…": "Carregando projetos…",
-	"This workspace has no projects yet. Enter a name below to create your first project.":
-		"Este espaço ainda não tem projetos. Digite um nome abaixo para criar seu primeiro projeto.",
+	"This workspace has no projects yet. Create your first project to get started.":
+		"Este espaço ainda não tem projetos. Crie seu primeiro projeto para começar.",
 	"Project details": "Detalhes do projeto",
 	"Loading project details…": "Carregando detalhes do projeto…",
 	"Select a project to see its details.":
@@ -199,6 +199,8 @@ const portugueseCopy: Record<string, string> = {
 	Delete: "Excluir",
 	Edit: "Editar",
 	Move: "Mover",
+	"Drag task cards between columns to change status.":
+		"Arraste os cartões entre colunas para alterar o status.",
 	"Preview for": "Prévia de",
 	"Previewing the first": "Exibindo uma prévia das primeiras",
 	Row: "Linha",
