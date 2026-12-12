@@ -94,7 +94,7 @@ function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
 						{t("Accessible values for the")} {columnName}{" "}
 						{t("horizontal bar chart")}
 					</caption>
-					<thead className="sticky top-0 z-10 bg-indigo-50 text-slate-700">
+					<thead className="sticky top-0 z-10 bg-brand-50 text-slate-700">
 						<tr>
 							<th className="px-3 py-2" scope="col">
 								{t("Row")}
@@ -142,7 +142,7 @@ function NumericBarChart({ columnName, points, range }: NumericBarChartProps) {
 													) : null}
 													{point.value !== null && point.value !== 0 ? (
 														<span
-															className={`absolute bottom-1 top-1 rounded ${point.value < 0 ? "bg-rose-400" : "bg-indigo-600 hover:bg-indigo-700"}`}
+															className={`absolute bottom-1 top-1 rounded ${point.value < 0 ? "bg-rose-400" : "bg-brand-600 hover:bg-brand-700"}`}
 															style={{
 																left: `${layout.left}%`,
 																width: `${layout.width}%`,
@@ -432,7 +432,7 @@ export default function WorkspaceTableRows({
 			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
 			setExportFeedback("CSV download started.");
 		} catch {
-			setExportFeedback("Nexus could not prepare the CSV download.");
+			setExportFeedback("Unfoldd could not prepare the CSV download.");
 		}
 	}
 
@@ -535,7 +535,7 @@ export default function WorkspaceTableRows({
 			if (importRequestId !== requestId.current) return;
 			setCsvPreview(null);
 			setCsvImportFeedback(
-				"Nexus could not confirm whether the import completed. The row list was refreshed; select and review the file again before another attempt.",
+				"Unfoldd could not confirm whether the import completed. The row list was refreshed; select and review the file again before another attempt.",
 			);
 			await loadRows();
 		} finally {
@@ -622,7 +622,7 @@ export default function WorkspaceTableRows({
 			if (!response.ok) {
 				setFeedback({
 					kind: "error",
-					message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
+					message: `Unfoldd could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
 				});
 				await loadRows();
 				if (isEditing) {
@@ -636,7 +636,7 @@ export default function WorkspaceTableRows({
 			if (!isTableRow(payload, tableId, columns)) {
 				setFeedback({
 					kind: "error",
-					message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
+					message: `Unfoldd could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
 				});
 				await loadRows();
 				if (isEditing) {
@@ -663,7 +663,7 @@ export default function WorkspaceTableRows({
 		} catch {
 			setFeedback({
 				kind: "error",
-				message: `Nexus could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
+				message: `Unfoldd could not confirm whether the row was ${isEditing ? "updated" : "created"}. Refreshing the list before another attempt.`,
 			});
 			await loadRows();
 			if (isEditing) {
@@ -728,7 +728,7 @@ export default function WorkspaceTableRows({
 				setFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the row was deleted. Refreshing the list before another attempt.",
+						"Unfoldd could not confirm whether the row was deleted. Refreshing the list before another attempt.",
 				});
 				await loadRows();
 				if (editingRowId === rowId) cancelEdit();
@@ -747,7 +747,7 @@ export default function WorkspaceTableRows({
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the row was deleted. Refreshing the list before another attempt.",
+					"Unfoldd could not confirm whether the row was deleted. Refreshing the list before another attempt.",
 			});
 			await loadRows();
 			if (editingRowId === rowId) cancelEdit();
@@ -817,7 +817,7 @@ export default function WorkspaceTableRows({
 								{column.type === "BOOLEAN" ? (
 									<input
 										checked={inputValues[column.id] === true}
-										className="h-5 w-5 rounded border-slate-200 accent-indigo-600"
+										className="h-5 w-5 rounded border-slate-200 accent-brand-600"
 										disabled={
 											status === "loading" ||
 											submitting ||
@@ -835,7 +835,7 @@ export default function WorkspaceTableRows({
 									/>
 								) : (
 									<input
-										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 										disabled={
 											status === "loading" ||
 											submitting ||
@@ -871,7 +871,7 @@ export default function WorkspaceTableRows({
 						))}
 					</div>
 					<button
-						className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
+						className="w-full rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
 						disabled={
 							status !== "ready" ||
 							submitting ||
@@ -919,7 +919,7 @@ export default function WorkspaceTableRows({
 				<div className="mt-3 space-y-3" role="alert">
 					<p className="text-sm text-rose-700">
 						{t(
-							"Nexus could not load these rows. Check table access or your connection, then try again.",
+							"Unfoldd could not load these rows. Check table access or your connection, then try again.",
 						)}
 					</p>
 					<button
@@ -948,7 +948,7 @@ export default function WorkspaceTableRows({
 									{t("Filter rows by text")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									id="row-search"
 									onChange={(event) => setSearchQuery(event.target.value)}
 									placeholder={t("Search text columns")}
@@ -1048,7 +1048,7 @@ export default function WorkspaceTableRows({
 										</div>
 									) : null}
 									<button
-										className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+										className="rounded-lg bg-brand-600 hover:bg-brand-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
 										disabled={!typedFilterColumn}
 										type="submit"
 									>
@@ -1188,7 +1188,7 @@ export default function WorkspaceTableRows({
 								<caption className="sr-only">
 									{t("Rows in the selected table")}
 								</caption>
-								<thead className="sticky top-0 z-10 bg-indigo-50 text-slate-700">
+								<thead className="sticky top-0 z-10 bg-brand-50 text-slate-700">
 									<tr>
 										{columns.map((column) => {
 											const isSorted = rowSort?.columnId === column.id;
@@ -1237,7 +1237,7 @@ export default function WorkspaceTableRows({
 								<tbody className="divide-y divide-slate-200">
 									{displayedRows.map((row, rowIndex) => (
 										<tr
-											className="odd:bg-white even:bg-slate-50/70 hover:bg-indigo-50"
+											className="odd:bg-white even:bg-slate-50/70 hover:bg-brand-50"
 											key={row.id}
 										>
 											{columns.map((column) => (
@@ -1415,7 +1415,7 @@ export default function WorkspaceTableRows({
 									{t("Clear preview")}
 								</button>
 								<button
-									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+									className="rounded-lg bg-brand-600 hover:bg-brand-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
 									disabled={
 										csvImporting ||
 										csvPreview.preview.errors.length > 0 ||

@@ -716,7 +716,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return Boolean(document.querySelector('#workspace-sidebar button[data-workspace-view=calendar].text-indigo-700') || [...document.querySelectorAll('summary')].some((summary) => summary.textContent.includes('Agenda do espaço')))",
+					"return Boolean(document.querySelector('#workspace-sidebar button[data-workspace-view=calendar][aria-current=page]') && [...document.querySelectorAll('summary')].some((summary) => summary.textContent.includes('Agenda do espaço')))",
 				)) === true,
 			"the Brazilian Portuguese calendar view to open",
 			[webServer, chromeDriver],
@@ -1160,7 +1160,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				async () =>
 					(await executeScript(
 						sessionId,
-						"return getComputedStyle(document.querySelector('#workspace-sidebar')).display === 'none' && document.querySelector('main').getBoundingClientRect().left === 0",
+						"return getComputedStyle(document.querySelector('#workspace-sidebar')).visibility === 'hidden' && document.querySelector('main').getBoundingClientRect().left === 0",
 					)) === true,
 				"the sidebar to hide from its keyboard control",
 				[webServer, chromeDriver],
@@ -1168,9 +1168,9 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 
 			const hidden = await executeScript(
 				sessionId,
-				"return (() => { const restore = document.querySelector('button[aria-label=\"Mostrar menu lateral\"]'); return { viewport: innerWidth, railDisplay: getComputedStyle(document.querySelector('#workspace-sidebar')).display, mainLeft: document.querySelector('main').getBoundingClientRect().left, restoreName: restore?.getAttribute('aria-label'), restoreLeft: restore?.getBoundingClientRect().left, restoreVisible: Boolean(restore && restore.getBoundingClientRect().width), documentWidth: document.documentElement.scrollWidth }; })()",
+				"return (() => { const restore = document.querySelector('button[aria-label=\"Mostrar menu lateral\"]'); return { viewport: innerWidth, railVisibility: getComputedStyle(document.querySelector('#workspace-sidebar')).visibility, mainLeft: document.querySelector('main').getBoundingClientRect().left, restoreName: restore?.getAttribute('aria-label'), restoreLeft: restore?.getBoundingClientRect().left, restoreVisible: Boolean(restore && restore.getBoundingClientRect().width), documentWidth: document.documentElement.scrollWidth }; })()",
 			);
-			assert.equal(hidden.railDisplay, "none");
+			assert.equal(hidden.railVisibility, "hidden");
 			assert.equal(hidden.mainLeft, 0);
 			assert.equal(hidden.restoreName, "Mostrar menu lateral");
 			assert.ok(hidden.restoreVisible);
@@ -1186,7 +1186,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				async () =>
 					(await executeScript(
 						sessionId,
-						"return getComputedStyle(document.querySelector('#workspace-sidebar')).display !== 'none' && document.querySelector('main').getBoundingClientRect().left === 286",
+						"return document.querySelector('#workspace-sidebar').getBoundingClientRect().left === 0 && document.querySelector('main').getBoundingClientRect().left === 286",
 					)) === true,
 				"the sidebar to restore from its keyboard control",
 				[webServer, chromeDriver],
@@ -1251,7 +1251,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 
 		const openedMobile = await executeScript(
 			sessionId,
-			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]')), documentWidth: document.documentElement.scrollWidth })",
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]:not(:disabled)')), documentWidth: document.documentElement.scrollWidth })",
 		);
 		assert.equal(openedMobile.railLeft, 0);
 		assert.equal(openedMobile.backdrop, true);
@@ -1259,7 +1259,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 
 		await executeScript(
 			sessionId,
-			"document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]').click()",
+			"document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]:not(:disabled)').click()",
 		);
 		await waitFor(
 			async () =>
@@ -1273,7 +1273,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 
 		const closedFromBackdrop = await executeScript(
 			sessionId,
-			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]')), documentWidth: document.documentElement.scrollWidth })",
+			"return ({ railLeft: document.querySelector('#workspace-sidebar').getBoundingClientRect().left, backdrop: Boolean(document.querySelector('button.fixed[aria-label=\"Fechar navegação\"]:not(:disabled)')), documentWidth: document.documentElement.scrollWidth })",
 		);
 		assert.ok(closedFromBackdrop.railLeft < -100);
 		assert.equal(closedFromBackdrop.backdrop, false);
@@ -1524,15 +1524,31 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			"the signed-out landing screen",
 			[webServer, chromeDriver],
 		);
+		assert.equal(await executeScript(sessionId, "return document.title"), "Unfoldd");
+		assert.equal(
+			await executeScript(
+				sessionId,
+				"return getComputedStyle(document.querySelector('main header [role=img][aria-label=Unfoldd]')).maskImage.includes('unfoldd-wordmark.png')",
+			),
+			true,
+		);
 		for (const theme of ["light", "dark"]) {
 			await executeScript(sessionId, `document.documentElement.dataset.theme = "${theme}";`);
 			await waitFor(
 				async () => await executeScript(
 					sessionId,
-					"const color = getComputedStyle(document.querySelector('main')).color; return ['h1', '#auth-heading', 'header button[aria-pressed=true]'].every((selector) => getComputedStyle(document.querySelector(selector)).color === color);",
+					"const color = getComputedStyle(document.querySelector('main')).color; return ['#auth-heading', 'header button[aria-pressed=true]'].every((selector) => getComputedStyle(document.querySelector(selector)).color === color);",
 				),
-				`the landing headings and selected language to share the ${theme} foreground`,
+				`the form title and selected language to use the ${theme} foreground`,
 				[webServer, chromeDriver],
+			);
+			assert.equal(
+				await executeScript(sessionId, "return getComputedStyle(document.querySelector('main')).backgroundColor"),
+				theme === "light" ? "rgb(255, 250, 244)" : "rgb(52, 51, 51)",
+			);
+			assert.deepEqual(
+				await executeScript(sessionId, "const intro = document.querySelector('.brand-intro'); return { title: getComputedStyle(intro.querySelector('h1')).color, panel: getComputedStyle(intro).backgroundColor, accent: getComputedStyle(intro, '::after').backgroundColor };"),
+				{ title: "rgb(255, 250, 244)", panel: "rgb(23, 76, 78)", accent: "rgb(48, 133, 137)" },
 			);
 		}
 

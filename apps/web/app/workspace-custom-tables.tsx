@@ -371,7 +371,7 @@ export default function WorkspaceCustomTables({
 				setFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+						"Unfoldd could not confirm whether the table was created. Refreshing the list before another attempt.",
 				});
 				await loadTables();
 				return;
@@ -382,7 +382,7 @@ export default function WorkspaceCustomTables({
 				setFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+						"Unfoldd could not confirm whether the table was created. Refreshing the list before another attempt.",
 				});
 				await loadTables();
 				return;
@@ -398,7 +398,7 @@ export default function WorkspaceCustomTables({
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.",
+					"Unfoldd could not confirm whether the table was created. Refreshing the list before another attempt.",
 			});
 			await loadTables();
 		} finally {
@@ -469,7 +469,7 @@ export default function WorkspaceCustomTables({
 				setColumnFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+						"Unfoldd could not confirm whether the column was created. Refreshing the list before another attempt.",
 				});
 				return;
 			}
@@ -483,7 +483,7 @@ export default function WorkspaceCustomTables({
 				setColumnFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+						"Unfoldd could not confirm whether the column was created. Refreshing the list before another attempt.",
 				});
 				return;
 			}
@@ -499,7 +499,7 @@ export default function WorkspaceCustomTables({
 			setColumnFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.",
+					"Unfoldd could not confirm whether the column was created. Refreshing the list before another attempt.",
 			});
 		} finally {
 			setColumnSubmitting(false);
@@ -558,7 +558,7 @@ export default function WorkspaceCustomTables({
 				setColumnFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+						"Unfoldd could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
 				});
 				return;
 			}
@@ -573,7 +573,7 @@ export default function WorkspaceCustomTables({
 				setColumnFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+						"Unfoldd could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
 				});
 				return;
 			}
@@ -592,7 +592,7 @@ export default function WorkspaceCustomTables({
 			setColumnFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
+					"Unfoldd could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.",
 			});
 		} finally {
 			setColumnSubmitting(false);
@@ -640,7 +640,7 @@ export default function WorkspaceCustomTables({
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the spreadsheet was deleted. Check the list before trying again.",
+					"Unfoldd could not confirm whether the spreadsheet was deleted. Check the list before trying again.",
 			});
 		} finally {
 			setDeletingTable(false);
@@ -713,7 +713,7 @@ export default function WorkspaceCustomTables({
 				<div className="sheet-panel space-y-3" role="alert">
 					<p className="text-sm text-rose-700">
 						{t(
-							"Nexus could not load these tables. Check workspace access or your connection, then try again.",
+							"Unfoldd could not load these tables. Check workspace access or your connection, then try again.",
 						)}
 					</p>
 					<button
@@ -726,7 +726,7 @@ export default function WorkspaceCustomTables({
 				</div>
 			) : null}
 			{status === "ready" && tables.length === 0 && !creatingTable ? (
-				<div className="rounded-2xl border border-dashed border-indigo-200 bg-white px-5 py-10 text-center">
+				<div className="rounded-2xl border border-dashed border-brand-200 bg-white px-5 py-10 text-center">
 					<h3 className="text-lg font-semibold">
 						{t("Create your first spreadsheet")}
 					</h3>
@@ -836,7 +836,7 @@ export default function WorkspaceCustomTables({
 							<div className="mt-3 space-y-3" role="alert">
 								<p className="text-sm text-rose-700">
 									{t(
-										"Nexus could not load these columns. Check table access or your connection, then try again.",
+										"Unfoldd could not load these columns. Check table access or your connection, then try again.",
 									)}
 								</p>
 								<button
@@ -915,7 +915,7 @@ export default function WorkspaceCustomTables({
 															/>
 															<div className="flex flex-wrap gap-2">
 																<button
-																	className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-60"
+																	className="rounded-lg bg-brand-600 hover:bg-brand-700 px-3 py-2 font-semibold text-white disabled:opacity-60"
 																	disabled={columnSubmitting}
 																	type="submit"
 																>
@@ -973,7 +973,7 @@ export default function WorkspaceCustomTables({
 													{t("Column name")}
 												</label>
 												<input
-													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 													disabled={columnSubmitting}
 													id="workspace-table-column-name"
 													maxLength={100}
@@ -994,7 +994,7 @@ export default function WorkspaceCustomTables({
 													{t("Column type")}
 												</label>
 												<select
-													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 													disabled={
 														columnSubmitting || columnMode === "formula"
 													}
@@ -1036,7 +1036,7 @@ export default function WorkspaceCustomTables({
 											</p>
 										) : null}
 										<button
-											className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
+											className="w-full rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
 											disabled={columnSubmitting}
 											type="submit"
 										>

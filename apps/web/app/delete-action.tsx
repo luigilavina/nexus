@@ -106,7 +106,7 @@ export default function DeleteAction({
 							{t("Cancel")}
 						</button>
 						<button
-							className="min-h-10 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+							className="destructive-button min-h-10 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
 							disabled={buttonProps.disabled}
 							onClick={() => {
 								dismiss();

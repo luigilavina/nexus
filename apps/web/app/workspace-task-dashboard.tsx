@@ -192,7 +192,7 @@ export default function WorkspaceTaskDashboard({
 			open={isOpen}
 			onToggle={(event) => setIsOpen(event.currentTarget.open)}
 		>
-			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
+			<summary className="cursor-pointer font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">
 				{t("Workspace progress")}
 			</summary>
 			<div className="mt-4 space-y-3">
@@ -204,7 +204,7 @@ export default function WorkspaceTaskDashboard({
 						{t("Project filter")}
 					</label>
 					<select
-						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60 sm:max-w-sm"
+						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:opacity-60 sm:max-w-sm"
 						disabled={status === "loading"}
 						id="workspace-analytics-project"
 						onChange={(event) => setSelectedProjectId(event.target.value)}
@@ -226,7 +226,7 @@ export default function WorkspaceTaskDashboard({
 						{t("Activity range")}
 					</label>
 					<select
-						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60 sm:max-w-sm"
+						className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:opacity-60 sm:max-w-sm"
 						disabled={status === "loading"}
 						id="workspace-analytics-months"
 						onChange={(event) => {
@@ -250,7 +250,7 @@ export default function WorkspaceTaskDashboard({
 					<div className="space-y-3" role="alert">
 						<p className="text-sm text-rose-700">
 							{t(
-								"Nexus could not load workspace analytics. Check your connection and try again.",
+								"Unfoldd could not load workspace analytics. Check your connection and try again.",
 							)}
 						</p>
 						<button
@@ -323,7 +323,7 @@ export default function WorkspaceTaskDashboard({
 											key={point.month}
 										>
 											<div
-												className="w-full rounded-t bg-indigo-400"
+												className="w-full rounded-t bg-brand-400"
 												style={{ height }}
 											/>
 											<time

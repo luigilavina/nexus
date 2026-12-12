@@ -14,7 +14,7 @@ export type Locale = "pt-BR" | "en";
 const LOCALE_STORAGE_KEY = "nexus.locale";
 
 const portugueseCopy: Record<string, string> = {
-	"A clearer space for your work.": "Seu trabalho, em um só lugar.",
+	"No rush to be productive.": "Produtividade sem pressa.",
 	"Organize projects and keep track of what needs your attention.":
 		"Organize seus projetos e acompanhe o que precisa da sua atenção.",
 	"Checking your session…": "Verificando sua sessão…",
@@ -68,11 +68,11 @@ const portugueseCopy: Record<string, string> = {
 	"The photo must be 2 MiB or smaller.": "A foto deve ter no máximo 2 MiB.",
 	"Choose a valid JPEG, PNG, or WebP image.":
 		"Escolha uma imagem JPEG, PNG ou WebP válida.",
-	"Nexus could not load your profile photo. Try again later.":
+	"Unfoldd could not load your profile photo. Try again later.":
 		"Não foi possível carregar sua foto de perfil. Tente novamente mais tarde.",
-	"Nexus could not save your profile photo. Try again later.":
+	"Unfoldd could not save your profile photo. Try again later.":
 		"Não foi possível salvar sua foto de perfil. Tente novamente mais tarde.",
-	"Nexus could not confirm the photo update. Reload your profile before trying again.":
+	"Unfoldd could not confirm the photo update. Reload your profile before trying again.":
 		"Não foi possível confirmar a foto. Recarregue seu perfil antes de tentar novamente.",
 	"Profile photo updated.": "Foto de perfil atualizada.",
 	"Remove photo": "Remover foto",
@@ -80,15 +80,15 @@ const portugueseCopy: Record<string, string> = {
 	"Remove this photo from your profile?": "Remover esta foto do seu perfil?",
 	"Removing photo": "Removendo foto",
 	"Profile photo removed.": "Foto de perfil removida.",
-	"Nexus could not remove your profile photo. Try again later.":
+	"Unfoldd could not remove your profile photo. Try again later.":
 		"Não foi possível remover sua foto de perfil. Tente novamente mais tarde.",
-	"Nexus could not confirm the photo removal. Reload your profile before trying again.":
+	"Unfoldd could not confirm the photo removal. Reload your profile before trying again.":
 		"Não foi possível confirmar a remoção da foto. Recarregue seu perfil antes de tentar novamente.",
 	"Enter a name from 1 to 80 characters.":
 		"Digite um nome com até 80 caracteres.",
-	"Nexus could not save your profile. Try again later.":
+	"Unfoldd could not save your profile. Try again later.":
 		"Não foi possível salvar seu perfil. Tente novamente mais tarde.",
-	"Nexus could not confirm the profile update. Reload your profile before trying again.":
+	"Unfoldd could not confirm the profile update. Reload your profile before trying again.":
 		"Não foi possível confirmar a atualização. Recarregue seu perfil antes de tentar novamente.",
 	"Create account": "Criar conta",
 	"Email address": "E-mail",
@@ -102,17 +102,17 @@ const portugueseCopy: Record<string, string> = {
 	"You are signed out.": "Você saiu da sua conta.",
 	"Your session expired. Sign in again to continue.":
 		"Sua sessão expirou. Entre novamente para continuar.",
-	"Nexus could not check your session. Check your connection and try again.":
+	"Unfoldd could not check your session. Check your connection and try again.":
 		"Não foi possível verificar sua sessão. Confira a conexão e tente novamente.",
-	"Nexus could not reach the API. Check your connection and try again.":
+	"Unfoldd could not reach the API. Check your connection and try again.":
 		"Não foi possível conectar ao serviço. Confira a conexão e tente novamente.",
-	"Nexus could not complete the request. Try again later.":
+	"Unfoldd could not complete the request. Try again later.":
 		"Não foi possível concluir a solicitação. Tente novamente mais tarde.",
-	"Nexus could not load your workspaces. Check your connection and try again.":
+	"Unfoldd could not load your workspaces. Check your connection and try again.":
 		"Não foi possível carregar seus espaços. Confira a conexão e tente novamente.",
-	"Nexus could not load these projects. Check workspace access or your connection, then try again.":
+	"Unfoldd could not load these projects. Check workspace access or your connection, then try again.":
 		"Não foi possível carregar os projetos. Confira o acesso ao espaço e a conexão.",
-	"Nexus could not load this project. Check workspace access or your connection, then try again.":
+	"Unfoldd could not load this project. Check workspace access or your connection, then try again.":
 		"Não foi possível carregar este projeto. Confira o acesso ao espaço e a conexão.",
 	"Try again": "Tentar novamente",
 	"Your work, in focus": "Seu trabalho em foco",
@@ -126,17 +126,17 @@ const portugueseCopy: Record<string, string> = {
 	"Project deleted.": "Projeto excluído.",
 	"This also permanently deletes all its tasks.":
 		"Todas as tarefas deste projeto também serão excluídas permanentemente.",
-	"Nexus could not confirm whether the project was deleted. Check the project list before trying again.":
+	"Unfoldd could not confirm whether the project was deleted. Check the project list before trying again.":
 		"Não foi possível confirmar a exclusão do projeto. Confira a lista antes de tentar novamente.",
 	"Delete event": "Excluir evento",
 	"Event deleted.": "Evento excluído.",
-	"Nexus could not confirm whether the event was deleted. Refreshing the calendar.":
+	"Unfoldd could not confirm whether the event was deleted. Refreshing the calendar.":
 		"Não foi possível confirmar a exclusão do evento. Atualizando a agenda.",
 	"Delete spreadsheet": "Excluir planilha",
 	"Spreadsheet deleted.": "Planilha excluída.",
 	"This also permanently deletes all its columns and rows.":
 		"Todas as colunas e linhas desta planilha também serão excluídas permanentemente.",
-	"Nexus could not confirm whether the spreadsheet was deleted. Check the list before trying again.":
+	"Unfoldd could not confirm whether the spreadsheet was deleted. Check the list before trying again.":
 		"Não foi possível confirmar a exclusão da planilha. Confira a lista antes de tentar novamente.",
 	"Smart tables": "Planilhas",
 	"What would you like to work on today?": "O que você quer fazer hoje?",
@@ -174,7 +174,7 @@ const portugueseCopy: Record<string, string> = {
 	"Refresh summary": "Atualizar resumo",
 	"Updating summary…": "Atualizando resumo…",
 	"Loading assistant summary…": "Carregando resumo do assistente…",
-	"Nexus could not load the assistant summary. Try again.":
+	"Unfoldd could not load the assistant summary. Try again.":
 		"Não foi possível carregar o resumo do assistente. Tente novamente.",
 	"Workspace summary": "Resumo do espaço",
 	"The selected workspace has no tasks yet.":
@@ -247,14 +247,14 @@ const portugueseCopy: Record<string, string> = {
 		"Confira o valor, a categoria e a data e tente novamente.",
 	"Transaction updated.": "Lançamento atualizado.",
 	"Transaction saved.": "Lançamento salvo.",
-	"Nexus could not save this transaction. Check the fields and try again.":
+	"Unfoldd could not save this transaction. Check the fields and try again.":
 		"Não foi possível salvar este lançamento. Confira os campos e tente novamente.",
-	"Nexus could not confirm whether this transaction was saved. Refresh the list before trying again.":
+	"Unfoldd could not confirm whether this transaction was saved. Refresh the list before trying again.":
 		"Não foi possível confirmar se o lançamento foi salvo. Atualize a lista antes de tentar novamente.",
 	"Transaction deleted.": "Lançamento excluído.",
-	"Nexus could not delete this transaction. Refresh the list and try again.":
+	"Unfoldd could not delete this transaction. Refresh the list and try again.":
 		"Não foi possível excluir este lançamento. Atualize a lista e tente novamente.",
-	"Nexus could not confirm whether this transaction was deleted. Refresh the list before trying again.":
+	"Unfoldd could not confirm whether this transaction was deleted. Refresh the list before trying again.":
 		"Não foi possível confirmar se o lançamento foi excluído. Atualize a lista antes de tentar novamente.",
 	"Delete transaction": "Excluir lançamento",
 	"This transaction will be permanently deleted.":
@@ -266,7 +266,7 @@ const portugueseCopy: Record<string, string> = {
 	"Current month": "Mês atual",
 	"Filter transactions": "Filtrar lançamentos",
 	"Loading transactions": "Carregando lançamentos",
-	"Nexus could not load these transactions. Check workspace access or your connection, then try again.":
+	"Unfoldd could not load these transactions. Check workspace access or your connection, then try again.":
 		"Não foi possível carregar os lançamentos. Confira seu acesso ao espaço e a conexão e tente novamente.",
 	"No transactions for this month.": "Nenhum lançamento neste mês.",
 	"No matching transactions.": "Nenhum lançamento corresponde a este filtro.",
@@ -298,7 +298,7 @@ const portugueseCopy: Record<string, string> = {
 	Language: "Idioma",
 	Português: "Português",
 	English: "English",
-	"Welcome to Nexus": "Boas-vindas ao Nexus",
+	"Welcome to Unfoldd": "Boas-vindas ao Unfoldd",
 	"One clear place for your plans, projects, and progress.":
 		"Um espaço claro para seus planos, projetos e progresso.",
 	"Your workspace, at a glance": "Seu espaço em uma visão",
@@ -346,23 +346,23 @@ const portugueseCopy: Record<string, string> = {
 	"Event lookup failed.": "Falha ao carregar o evento.",
 	"Event response was invalid.": "A resposta do evento é inválida.",
 	"Importing rows…": "Importando linhas…",
-	"Nexus could not confirm whether the column was created. Refreshing the list before another attempt.":
+	"Unfoldd could not confirm whether the column was created. Refreshing the list before another attempt.":
 		"Não foi possível confirmar a criação da coluna. Atualizando a lista antes de tentar novamente.",
-	"Nexus could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.":
+	"Unfoldd could not confirm whether the formula was saved. The column list was refreshed; review the saved formula before retrying.":
 		"Não foi possível confirmar se a fórmula foi salva. A lista de colunas foi atualizada; confira a fórmula antes de tentar novamente.",
-	"Nexus could not confirm whether the import completed. The row list was refreshed; select and review the file again before another attempt.":
+	"Unfoldd could not confirm whether the import completed. The row list was refreshed; select and review the file again before another attempt.":
 		"Não foi possível confirmar a importação. A lista de linhas foi atualizada; selecione e revise o arquivo antes de tentar novamente.",
-	"Nexus could not confirm whether the row was deleted. Refreshing the list before another attempt.":
+	"Unfoldd could not confirm whether the row was deleted. Refreshing the list before another attempt.":
 		"Não foi possível confirmar a exclusão da linha. Atualizando a lista antes de tentar novamente.",
-	"Nexus could not confirm whether the table was created. Refreshing the list before another attempt.":
+	"Unfoldd could not confirm whether the table was created. Refreshing the list before another attempt.":
 		"Não foi possível confirmar a criação da planilha. Atualizando a lista antes de tentar novamente.",
-	"Nexus could not prepare the CSV download.":
+	"Unfoldd could not prepare the CSV download.":
 		"Não foi possível preparar o download do CSV.",
-	"Nexus could not sign you out. Try again.":
+	"Unfoldd could not sign you out. Try again.":
 		"Não foi possível sair da sua conta. Tente novamente.",
-	"Nexus received an invalid sign-in response. Try again.":
+	"Unfoldd received an invalid sign-in response. Try again.":
 		"O serviço retornou uma resposta de acesso inválida. Tente novamente.",
-	"Nexus received an invalid workspace response. Try again.":
+	"Unfoldd received an invalid workspace response. Try again.":
 		"O serviço retornou uma resposta de espaço inválida. Tente novamente.",
 	"Optional text": "Texto opcional",
 	"Project detail response was invalid.":
@@ -424,21 +424,21 @@ const portugueseCopy: Record<string, string> = {
 		"Muitas tentativas. Aguarde um pouco e tente novamente.",
 	"Enter a workspace name from 1 to 100 characters.":
 		"Digite um nome de espaço com 1 a 100 caracteres.",
-	"Nexus could not create the workspace. Try again later.":
+	"Unfoldd could not create the workspace. Try again later.":
 		"Não foi possível criar o espaço. Tente novamente mais tarde.",
 	"This workspace is no longer available. Reload your workspaces and try again.":
 		"Este espaço não está mais disponível. Recarregue a lista e tente novamente.",
 	"Enter a project name from 1 to 100 characters.":
 		"Digite um nome de projeto com 1 a 100 caracteres.",
-	"Nexus could not create the project. Try again later.":
+	"Unfoldd could not create the project. Try again later.":
 		"Não foi possível criar o projeto. Tente novamente mais tarde.",
-	"Nexus could not confirm whether project creation completed. Refresh the list before trying again.":
+	"Unfoldd could not confirm whether project creation completed. Refresh the list before trying again.":
 		"Não foi possível confirmar a criação. Atualize a lista antes de tentar novamente.",
 	"This project is no longer available in this workspace.":
 		"Este projeto não está mais disponível neste espaço.",
-	"Nexus could not update the project. Try again later.":
+	"Unfoldd could not update the project. Try again later.":
 		"Não foi possível atualizar o projeto. Tente novamente mais tarde.",
-	"Nexus could not confirm whether the update completed. Refresh the project before trying again.":
+	"Unfoldd could not confirm whether the update completed. Refresh the project before trying again.":
 		"Não foi possível confirmar a atualização. Recarregue o projeto antes de tentar novamente.",
 	"Project name updated.": "Nome do projeto atualizado.",
 	"Loading tables…": "Carregando planilhas…",
@@ -465,16 +465,16 @@ const portugueseCopy: Record<string, string> = {
 	"12 months": "12 meses",
 	"Project filter": "Filtro de projeto",
 	"Loading workspace analytics…": "Carregando análises do espaço…",
-	"Nexus could not load workspace analytics. Check your connection and try again.":
+	"Unfoldd could not load workspace analytics. Check your connection and try again.":
 		"Não foi possível carregar as análises. Confira a conexão e tente novamente.",
 	"Loading calendar tasks…": "Carregando tarefas da agenda…",
-	"Nexus could not load calendar tasks. Check your connection and try again.":
+	"Unfoldd could not load calendar tasks. Check your connection and try again.":
 		"Não foi possível carregar a agenda. Confira a conexão e tente novamente.",
 	"Loading tasks…": "Carregando tarefas…",
 	"Loading task details…": "Carregando detalhes da tarefa…",
-	"Nexus could not load tasks. Check project access or your connection, then try again.":
+	"Unfoldd could not load tasks. Check project access or your connection, then try again.":
 		"Não foi possível carregar as tarefas. Confira o acesso ao projeto e a conexão.",
-	"Nexus could not load this task. Check project access or your connection, then try again.":
+	"Unfoldd could not load this task. Check project access or your connection, then try again.":
 		"Não foi possível carregar esta tarefa. Confira o acesso ao projeto e a conexão.",
 	"Task details": "Detalhes da tarefa",
 	"Task title": "Título da tarefa",
@@ -500,13 +500,13 @@ const portugueseCopy: Record<string, string> = {
 		"Digite um título de tarefa com 1 a 200 caracteres.",
 	"Check the title, status, priority, and due date.":
 		"Confira o título, o status, a prioridade e o prazo.",
-	"Nexus could not create the task. Try again later.":
+	"Unfoldd could not create the task. Try again later.":
 		"Não foi possível criar a tarefa. Tente novamente mais tarde.",
-	"Nexus could not update the task. Try again later.":
+	"Unfoldd could not update the task. Try again later.":
 		"Não foi possível atualizar a tarefa. Tente novamente mais tarde.",
-	"Nexus could not delete the task. Try again later.":
+	"Unfoldd could not delete the task. Try again later.":
 		"Não foi possível excluir a tarefa. Tente novamente mais tarde.",
-	"Nexus could not move this task. Try again later.":
+	"Unfoldd could not move this task. Try again later.":
 		"Não foi possível mover a tarefa. Tente novamente mais tarde.",
 	"This task is no longer available in this project.":
 		"Esta tarefa não está mais disponível neste projeto.",
@@ -514,24 +514,24 @@ const portugueseCopy: Record<string, string> = {
 		"Esta tarefa não está mais disponível. Atualizando a lista.",
 	"This task is no longer available. Refreshing the task board.":
 		"Esta tarefa não está mais disponível. Atualizando o quadro.",
-	"Nexus could not confirm whether task creation completed. Refresh the list before trying again.":
+	"Unfoldd could not confirm whether task creation completed. Refresh the list before trying again.":
 		"Não foi possível confirmar a criação. Atualize a lista antes de tentar novamente.",
-	"Nexus could not confirm the status change. Refreshing the task board before another attempt.":
+	"Unfoldd could not confirm the status change. Refreshing the task board before another attempt.":
 		"Não foi possível confirmar a mudança. Atualizando o quadro antes de tentar novamente.",
-	"Nexus could not confirm whether the update completed. Refresh the task before trying again.":
+	"Unfoldd could not confirm whether the update completed. Refresh the task before trying again.":
 		"Não foi possível confirmar a atualização. Recarregue a tarefa antes de tentar novamente.",
-	"Nexus could not confirm whether deletion completed. The task list is being refreshed before another attempt.":
+	"Unfoldd could not confirm whether deletion completed. The task list is being refreshed before another attempt.":
 		"Não foi possível confirmar a exclusão. Atualizando a lista antes de tentar novamente.",
 	"This workspace has no tables yet.": "Este espaço ainda não tem planilhas.",
 	"This table has no columns yet.": "Esta planilha ainda não tem colunas.",
 	"This table has no rows yet.": "Esta planilha ainda não tem linhas.",
 	"Loading columns…": "Carregando colunas…",
 	"Loading rows…": "Carregando linhas…",
-	"Nexus could not load these tables. Check workspace access or your connection, then try again.":
+	"Unfoldd could not load these tables. Check workspace access or your connection, then try again.":
 		"Não foi possível carregar as planilhas. Confira o acesso ao espaço e a conexão.",
-	"Nexus could not load these columns. Check table access or your connection, then try again.":
+	"Unfoldd could not load these columns. Check table access or your connection, then try again.":
 		"Não foi possível carregar as colunas. Confira o acesso à planilha e a conexão.",
-	"Nexus could not load these rows. Check table access or your connection, then try again.":
+	"Unfoldd could not load these rows. Check table access or your connection, then try again.":
 		"Não foi possível carregar as linhas. Confira o acesso à planilha e a conexão.",
 	"Custom tables": "Planilhas personalizadas",
 	"Create table": "Criar planilha",
@@ -605,9 +605,9 @@ const portugueseCopy: Record<string, string> = {
 	Observed: "observado",
 	Event: "Evento",
 	"No tasks or events on this day.": "Nenhuma tarefa ou evento neste dia.",
-	"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.":
+	"Unfoldd could not confirm whether the event was created. Refreshing calendar data before another attempt.":
 		"Não foi possível confirmar a criação do evento. Atualizando a agenda antes de tentar novamente.",
-	"Nexus could not create the event. Try again later.":
+	"Unfoldd could not create the event. Try again later.":
 		"Não foi possível criar o evento. Tente novamente mais tarde.",
 	"Enter an event title from 1 to 100 characters and a valid date.":
 		"Digite um título de evento de 1 a 100 caracteres e uma data válida.",

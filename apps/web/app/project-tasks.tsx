@@ -273,7 +273,7 @@ export default function ProjectTasks({
 					setFeedback({
 						kind: "error",
 						message:
-							"Nexus could not confirm whether task creation completed. Refresh the list before trying again.",
+							"Unfoldd could not confirm whether task creation completed. Refresh the list before trying again.",
 					});
 					void loadTasks();
 					return;
@@ -283,7 +283,7 @@ export default function ProjectTasks({
 					message:
 						response.status === 400
 							? "Enter a task title from 1 to 200 characters."
-							: "Nexus could not create the task. Try again later.",
+							: "Unfoldd could not create the task. Try again later.",
 				});
 				return;
 			}
@@ -293,7 +293,7 @@ export default function ProjectTasks({
 				setFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether task creation completed. Refresh the list before trying again.",
+						"Unfoldd could not confirm whether task creation completed. Refresh the list before trying again.",
 				});
 				void loadTasks();
 				return;
@@ -310,7 +310,7 @@ export default function ProjectTasks({
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether task creation completed. Refresh the list before trying again.",
+					"Unfoldd could not confirm whether task creation completed. Refresh the list before trying again.",
 			});
 			void loadTasks();
 		} finally {
@@ -358,7 +358,7 @@ export default function ProjectTasks({
 					setDetailFeedback({
 						kind: "error",
 						message:
-							"Nexus could not confirm whether the update completed. Refresh the task before trying again.",
+							"Unfoldd could not confirm whether the update completed. Refresh the task before trying again.",
 					});
 					void loadTaskDetails();
 					void loadTasks();
@@ -369,7 +369,7 @@ export default function ProjectTasks({
 					message:
 						response.status === 400
 							? "Check the title, status, priority, and due date."
-							: "Nexus could not update the task. Try again later.",
+							: "Unfoldd could not update the task. Try again later.",
 				});
 				return;
 			}
@@ -383,7 +383,7 @@ export default function ProjectTasks({
 				setDetailFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the update completed. Refresh the task before trying again.",
+						"Unfoldd could not confirm whether the update completed. Refresh the task before trying again.",
 				});
 				void loadTaskDetails();
 				void loadTasks();
@@ -409,7 +409,7 @@ export default function ProjectTasks({
 			setDetailFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the update completed. Refresh the task before trying again.",
+					"Unfoldd could not confirm whether the update completed. Refresh the task before trying again.",
 			});
 			void loadTaskDetails();
 			void loadTasks();
@@ -453,14 +453,14 @@ export default function ProjectTasks({
 					setStatusFeedback({
 						kind: "error",
 						message:
-							"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+							"Unfoldd could not confirm the status change. Refreshing the task board before another attempt.",
 					});
 					await loadTasks();
 					return;
 				}
 				setStatusFeedback({
 					kind: "error",
-					message: "Nexus could not move this task. Try again later.",
+					message: "Unfoldd could not move this task. Try again later.",
 				});
 				return;
 			}
@@ -475,7 +475,7 @@ export default function ProjectTasks({
 				setStatusFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+						"Unfoldd could not confirm the status change. Refreshing the task board before another attempt.",
 				});
 				await loadTasks();
 				return;
@@ -502,7 +502,7 @@ export default function ProjectTasks({
 			setStatusFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm the status change. Refreshing the task board before another attempt.",
+					"Unfoldd could not confirm the status change. Refreshing the task board before another attempt.",
 			});
 			await loadTasks();
 		} finally {
@@ -541,14 +541,14 @@ export default function ProjectTasks({
 					setDeleteFeedback({
 						kind: "error",
 						message:
-							"Nexus could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
+							"Unfoldd could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
 					});
 					void loadTasks();
 					return;
 				}
 				setDeleteFeedback({
 					kind: "error",
-					message: "Nexus could not delete the task. Try again later.",
+					message: "Unfoldd could not delete the task. Try again later.",
 				});
 				return;
 			}
@@ -567,7 +567,7 @@ export default function ProjectTasks({
 			setDeleteFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
+					"Unfoldd could not confirm whether deletion completed. The task list is being refreshed before another attempt.",
 			});
 			void loadTasks();
 		} finally {
@@ -607,7 +607,7 @@ export default function ProjectTasks({
 						{t(
 							feedback?.message ??
 								t(
-									"Nexus could not load tasks. Check project access or your connection, then try again.",
+									"Unfoldd could not load tasks. Check project access or your connection, then try again.",
 								),
 						)}
 					</p>
@@ -660,7 +660,7 @@ export default function ProjectTasks({
 											>
 												<button
 													aria-pressed={selectedTaskId === task.id}
-													className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-700" : ""}`}
+													className={`w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400 disabled:opacity-60 ${selectedTaskId === task.id ? "text-emerald-700" : ""}`}
 													disabled={
 														submitting ||
 														updating ||
@@ -694,7 +694,7 @@ export default function ProjectTasks({
 													{t("Move")} {task.title}
 												</label>
 												<select
-													className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
+													className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:opacity-60"
 													disabled={
 														submitting ||
 														updating ||
@@ -744,7 +744,7 @@ export default function ProjectTasks({
 								{t(
 									detailFeedback?.message ??
 										t(
-											"Nexus could not load this task. Check project access or your connection, then try again.",
+											"Unfoldd could not load this task. Check project access or your connection, then try again.",
 										),
 								)}
 							</p>
@@ -766,7 +766,7 @@ export default function ProjectTasks({
 									{t("Task title")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -786,7 +786,7 @@ export default function ProjectTasks({
 									{t("Status")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -809,7 +809,7 @@ export default function ProjectTasks({
 									{t("Priority")}
 								</label>
 								<select
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -832,7 +832,7 @@ export default function ProjectTasks({
 									{t("Due date (optional)")}
 								</label>
 								<input
-									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -852,7 +852,7 @@ export default function ProjectTasks({
 							) : null}
 							<div className="grid grid-cols-2 gap-3">
 								<button
-									className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+									className="rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
@@ -884,7 +884,7 @@ export default function ProjectTasks({
 					{t("Task title")}
 				</label>
 				<input
-					className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+					className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 					disabled={
 						taskState.status === "loading" ||
 						taskState.status === "error" ||
@@ -907,7 +907,7 @@ export default function ProjectTasks({
 					</p>
 				) : null}
 				<button
-					className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+					className="w-full rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 					disabled={
 						submitting ||
 						taskState.status === "loading" ||

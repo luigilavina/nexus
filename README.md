@@ -1,6 +1,6 @@
-# Nexus
+# Unfoldd
 
-Nexus is a modern productivity and workspace management platform in development for individuals and small teams. The first release with core product features will focus on private workspaces, projects, tasks, a basic Kanban board, and a dashboard. Advanced AI capabilities, including an assistant and intelligent agents, are planned for later releases.
+Unfoldd is a productivity and workspace management platform for individuals and small teams. It brings projects, tasks, a calendar, custom tables, and personal finance into a private workspace.
 
 **Status:** The initial web app and API run locally. Product features are planned for future releases.
 
@@ -9,6 +9,7 @@ Next.js, React, TypeScript, NestJS, PostgreSQL, Prisma, Docker, GitHub Actions; 
 
 ## Documentation
 - [Product vision](docs/PRODUCT.md)
+- [Visual identity](docs/BRAND.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)

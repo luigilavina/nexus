@@ -75,7 +75,7 @@ test("exports computed values, blank cells, and stable formula errors", () => {
 test("creates a filename from safe table ID characters only", () => {
 	assert.equal(
 		csvFilename("table/with spaces"),
-		"nexus-table-table_with_spaces.csv",
+		"unfoldd-table-table_with_spaces.csv",
 	);
-	assert.equal(csvFilename("///"), "nexus-table-___.csv");
+	assert.equal(csvFilename("///"), "unfoldd-table-___.csv");
 });

@@ -14,8 +14,9 @@ const initializeTheme = `try {
 }`;
 
 export const metadata: Metadata = {
-	title: "Nexus",
+	title: "Unfoldd",
 	description: "Um espaço de trabalho para planos, projetos e progresso.",
+	applicationName: "Unfoldd",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
