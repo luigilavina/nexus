@@ -170,6 +170,8 @@ function createMockApi() {
 	const profilePhotoRequests = [];
 	const profilePhotoReads = [];
 	let profilePhoto = null;
+	let signedIn = true;
+	let workspace = { id: workspaceId, name: "Mock workspace" };
 	const server = createServer(async (request, response) => {
 		response.setHeader("Access-Control-Allow-Origin", webOrigin);
 		response.setHeader("Access-Control-Allow-Credentials", "true");
@@ -248,6 +250,7 @@ function createMockApi() {
 			response.writeHead(204).end();
 			return;
 		} else if (url.pathname === "/auth/session") {
+			if (!signedIn) statusCode = 401;
 			payload = {
 				id: userId,
 				email: "browser-test@example.test",
@@ -274,7 +277,15 @@ function createMockApi() {
 			}
 			profileUpdateRequests.push({ requestedName, statusCode });
 		} else if (url.pathname === "/workspaces") {
-			payload = [{ id: workspaceId, name: "Mock workspace" }];
+			if (request.method === "POST") {
+				let body = "";
+				for await (const chunk of request) body += chunk;
+				workspace = { id: workspaceId, name: JSON.parse(body).name };
+				payload = workspace;
+				statusCode = 201;
+			} else {
+				payload = workspace ? [workspace] : [];
+			}
 		} else if (url.pathname === `/workspaces/${workspaceId}/events`) {
 			if (request.method === "GET") {
 				payload = calendarEvents;
@@ -384,6 +395,8 @@ function createMockApi() {
 	server.profilePhotoReads = profilePhotoReads;
 	server.getProfileName = () => profileName;
 	server.getProfilePhoto = () => profilePhoto;
+	server.setSignedIn = (value) => { signedIn = value; };
+	server.clearWorkspace = () => { workspace = null; };
 	return server;
 }
 
@@ -1358,13 +1371,13 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		await executeScript(
 			sessionId,
-			"return (() => { const set = (selector, value) => { const element = document.querySelector(selector); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set; setter.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }; set('#finance-amount', '12,34'); set('#finance-category', 'Market'); set('#finance-description', 'Weekly food'); document.querySelector('form').requestSubmit(); return true; })()",
+			"return (() => { const set = (selector, value) => { const element = document.querySelector(selector); const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set; setter.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }; set('#finance-amount', '1250,34'); set('#finance-category', 'Market'); set('#finance-description', 'Weekly food'); document.querySelector('form').requestSubmit(); return true; })()",
 		);
 		await waitFor(
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return document.body.innerText.includes('Market') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('12,34')",
+					"return document.body.innerText.includes('Market') && document.querySelector('[data-testid=finance-expenses-total]').textContent.includes('1.250,34')",
 				)) === true,
 			"the saved expense and monthly summary to appear",
 			[webServer, chromeDriver],
@@ -1378,7 +1391,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			async () =>
 				(await executeScript(
 					sessionId,
-					"return document.querySelector('#finance-amount')?.value === '12,34'",
+					"return document.querySelector('#finance-amount')?.value === '1.250,34'",
 				)) === true,
 			"the finance edit form to open",
 			[webServer, chromeDriver],
@@ -1502,6 +1515,40 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 				"return document.documentElement.scrollWidth === 390",
 			),
 			true,
+		);
+
+		mockApi.setSignedIn(false);
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/url`, { url: webOrigin });
+		await waitFor(
+			async () => await executeScript(sessionId, "return Boolean(document.querySelector('#email'))"),
+			"the signed-out landing screen",
+			[webServer, chromeDriver],
+		);
+		for (const theme of ["light", "dark"]) {
+			assert.equal(
+				await executeScript(sessionId, `document.documentElement.dataset.theme = "${theme}"; const color = getComputedStyle(document.querySelector("main")).color; return ["h1", "#auth-heading", "header button[aria-pressed=true]"].every((selector) => getComputedStyle(document.querySelector(selector)).color === color);`),
+				true,
+				`landing text should use the readable foreground in ${theme} mode`,
+			);
+		}
+
+		mockApi.setSignedIn(true);
+		mockApi.clearWorkspace();
+		await webdriverRequest(sessionId, "POST", `/session/${sessionId}/url`, { url: webOrigin });
+		await waitFor(
+			async () => await executeScript(sessionId, "return Boolean(document.querySelector('#workspace-name'))"),
+			"the initial workspace form",
+			[webServer, chromeDriver],
+		);
+		await executeScript(
+			sessionId,
+			"const field = document.querySelector('#workspace-name'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Personal space'); field.dispatchEvent(new Event('input', { bubbles: true }));",
+		);
+		await executeScript(sessionId, "document.querySelector('#workspace-name').form.requestSubmit()");
+		await waitFor(
+			async () => await executeScript(sessionId, "return document.querySelector('#workspace-select option:checked')?.textContent === 'Personal space' && Boolean(document.querySelector('#project-name')) && document.body.textContent.includes('Enter a name below to create your first project.')"),
+			"Projects to open with guidance and an empty project list after workspace creation",
+			[webServer, chromeDriver],
 		);
 	} finally {
 		if (sessionId) {

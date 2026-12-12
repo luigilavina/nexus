@@ -98,14 +98,23 @@ export function WorkspaceIcon({ name }: { name: string }) {
 	);
 }
 
-export function LanguageControl() {
+export function LanguageControl({
+	appearance = "sidebar",
+}: {
+	appearance?: "sidebar" | "surface";
+}) {
 	const { locale, setLocale, t } = useLocale();
+	const activeClass = "bg-white text-slate-900";
+	const inactiveClass =
+		appearance === "surface"
+			? "text-slate-600 hover:text-slate-900"
+			: "text-slate-300 hover:text-white";
 	return (
 		<fieldset className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1">
 			<legend className="sr-only">{t("Language")}</legend>
 			<button
 				aria-pressed={locale === "pt-BR"}
-				className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${locale === "pt-BR" ? "bg-white text-slate-950" : "text-slate-300 hover:text-white"}`}
+				className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${locale === "pt-BR" ? activeClass : inactiveClass}`}
 				onClick={() => setLocale("pt-BR")}
 				type="button"
 			>
@@ -113,7 +122,7 @@ export function LanguageControl() {
 			</button>
 			<button
 				aria-pressed={locale === "en"}
-				className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${locale === "en" ? "bg-white text-slate-950" : "text-slate-300 hover:text-white"}`}
+				className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${locale === "en" ? activeClass : inactiveClass}`}
 				onClick={() => setLocale("en")}
 				type="button"
 			>
