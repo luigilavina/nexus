@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "./locale";
+import LocalizedDateInput from "./localized-date-input";
 import DeleteAction from "./delete-action";
 import TrashIcon from "./trash-icon";
 import {
@@ -833,6 +834,18 @@ export default function WorkspaceTableRows({
 										}
 										type="checkbox"
 									/>
+								) : column.type === "DATE" ? (
+									<LocalizedDateInput
+										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+										disabled={
+											status === "loading" || submitting || deletingRowId !== null || csvImporting
+										}
+										id={`row-${column.id}`}
+										onValueChange={(value) =>
+											setInputValues((current) => ({ ...current, [column.id]: value }))
+										}
+										value={String(inputValues[column.id] ?? "")}
+									/>
 								) : (
 									<input
 										className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
@@ -853,13 +866,7 @@ export default function WorkspaceTableRows({
 										placeholder={
 											column.type === "TEXT" ? t("Optional text") : undefined
 										}
-										type={
-											column.type === "NUMBER"
-												? "number"
-												: column.type === "DATE"
-													? "date"
-													: "text"
-										}
+										type={column.type === "NUMBER" ? "number" : "text"}
 										value={
 											typeof inputValues[column.id] === "string"
 												? String(inputValues[column.id])
@@ -1025,6 +1032,14 @@ export default function WorkspaceTableRows({
 													<option value="true">{t("True")}</option>
 													<option value="false">{t("False")}</option>
 												</select>
+											) : typedFilterColumn.type === "DATE" ? (
+												<LocalizedDateInput
+													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+													id="typed-filter-value"
+													key={typedFilterColumn.id}
+													onValueChange={setTypedFilterInput}
+													value={typedFilterInput}
+												/>
 											) : (
 												<input
 													className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
@@ -1032,16 +1047,8 @@ export default function WorkspaceTableRows({
 													onChange={(event) =>
 														setTypedFilterInput(event.target.value)
 													}
-													step={
-														typedFilterColumn.type === "NUMBER"
-															? "any"
-															: undefined
-													}
-													type={
-														typedFilterColumn.type === "NUMBER"
-															? "number"
-															: "date"
-													}
+													step="any"
+													type="number"
 													value={typedFilterInput}
 												/>
 											)}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { financePeriodRange, financeTotals, financeTrend, shiftFinancePeriod } from "./workspace-finance-period.ts";
 import {
 	amountCentsToDraft,
 	formatAmountDraft,
@@ -57,4 +58,32 @@ test("formats date-only values and month navigation for the selected locale", ()
 	assert.equal(shiftMonth("2026-12", 1), "2027-01");
 	assert.equal(shiftMonth("2027-01", -1), "2026-12");
 	assert.equal(getLocalMonthKey(new Date(2026, 11, 10)), "2026-12");
+});
+
+test("filters calendar periods across leap days and year boundaries", () => {
+	assert.deepEqual(financePeriodRange("2027-01-01", "week"), {
+		start: "2026-12-27",
+		end: "2027-01-02",
+	});
+	assert.deepEqual(financePeriodRange("2028-02-15", "month"), {
+		start: "2028-02-01",
+		end: "2028-02-29",
+	});
+	assert.equal(shiftFinancePeriod("2028-02-28", "day", 1), "2028-02-29");
+	assert.equal(shiftFinancePeriod("2026-12-31", "month", 1), "2027-01-01");
+	assert.equal(shiftFinancePeriod("2026-12-31", "week", 1), "2027-01-07");
+});
+
+test("groups income and expenses in the six calendar months through the anchor", () => {
+	const entries = [
+		{ transactionDate: "2026-12-31", type: "EXPENSE", amountCents: 13000 },
+		{ transactionDate: "2027-02-01", type: "INCOME", amountCents: 25000 },
+		{ transactionDate: "2027-03-01", type: "EXPENSE", amountCents: 13000 },
+	] as const;
+	assert.deepEqual(financeTotals(entries), { income: 25000, expenses: 26000 });
+	const points = financeTrend(entries, "2027-02-01");
+	assert.equal(points.length, 6);
+	assert.deepEqual(points[0], { month: "2026-09", income: 0, expenses: 0 });
+	assert.deepEqual(points[3], { month: "2026-12", income: 0, expenses: 13000 });
+	assert.deepEqual(points[5], { month: "2027-02", income: 25000, expenses: 0 });
 });

@@ -330,7 +330,7 @@ export default function WorkspaceShell({
 								{activeView === item.id ? (
 									<span
 										aria-hidden="true"
-										className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-300"
+									className="ml-auto h-1.5 w-1.5 rounded-full bg-current"
 									/>
 								) : null}
 							</button>

@@ -20,6 +20,32 @@ export class WorkspaceFinanceService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async create(workspaceId: string, input: unknown, userId: string) {
+    const [record] = await this.createEntries(workspaceId, input, userId, 1);
+    return record;
+  }
+
+  async createInstallments(workspaceId: string, input: unknown, userId: string) {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      throw new BadRequestException("Invalid finance transaction data.");
+    }
+    const { installmentCount, ...entry } = input as Record<string, unknown>;
+    if (
+      typeof installmentCount !== "number" ||
+      !Number.isInteger(installmentCount) ||
+      installmentCount < 2 ||
+      installmentCount > 120
+    ) {
+      throw new BadRequestException("Installment count must be from 2 to 120.");
+    }
+    return this.createEntries(workspaceId, entry, userId, installmentCount);
+  }
+
+  private async createEntries(
+    workspaceId: string,
+    input: unknown,
+    userId: string,
+    count: number,
+  ) {
     this.assertUuid(workspaceId);
     const transactionInput = this.parseInput(input, false);
     const {
@@ -38,20 +64,35 @@ export class WorkspaceFinanceService {
       throw new BadRequestException("Invalid finance transaction data.");
     }
 
-    return this.prisma.client.$transaction(async (transaction) => {
-      await this.requireMembership(transaction, workspaceId, userId);
-      const record = await transaction.financeTransaction.create({
-        data: {
+    const data = Array.from({ length: count }, (_, offset) => {
+      const due = new Date(transactionDate);
+      due.setUTCDate(1);
+      due.setUTCMonth(due.getUTCMonth() + offset);
+      if (due.getUTCFullYear() > 9999) {
+        throw new BadRequestException("Installments exceed the supported date range.");
+      }
+      const monthEnd = new Date(due);
+      monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+      due.setUTCDate(Math.min(transactionDate.getUTCDate(), monthEnd.getUTCDate()));
+      return {
           workspaceId,
           type,
           amountCents,
           category,
-          transactionDate,
+          transactionDate: due,
           description: description ?? null,
-        },
+      };
+    });
+
+    return this.prisma.client.$transaction(async (transaction) => {
+      await this.requireMembership(transaction, workspaceId, userId);
+      const records = await transaction.financeTransaction.createManyAndReturn({
+        data,
         select: this.selectFields,
       });
-      return this.serialize(record);
+      return records
+        .sort((left, right) => left.transactionDate.getTime() - right.transactionDate.getTime())
+        .map((record) => this.serialize(record));
     });
   }
 

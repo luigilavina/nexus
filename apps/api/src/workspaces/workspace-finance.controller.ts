@@ -46,6 +46,20 @@ export class WorkspaceFinanceController {
     return this.financeService.list(workspaceId, request.user.id);
   }
 
+  @Post("installments")
+  @UseGuards(SessionGuard, RequestOriginGuard)
+  createInstallments(
+    @Param("workspaceId") workspaceId: string,
+    @Body() input: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.financeService.createInstallments(
+      workspaceId,
+      input,
+      request.user.id,
+    );
+  }
+
   @Patch(":transactionId")
   @UseGuards(SessionGuard, RequestOriginGuard)
   update(

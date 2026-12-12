@@ -1052,7 +1052,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			{
 				visible: "Tema escuro",
 				label: "Ativar tema claro",
-				background: "rgb(52, 51, 51)",
+				background: "rgb(42, 39, 39)",
 			},
 		);
 
@@ -1544,11 +1544,11 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			);
 			assert.equal(
 				await executeScript(sessionId, "return getComputedStyle(document.querySelector('main')).backgroundColor"),
-				theme === "light" ? "rgb(255, 250, 244)" : "rgb(52, 51, 51)",
+				theme === "light" ? "rgb(255, 250, 244)" : "rgb(42, 39, 39)",
 			);
 			assert.deepEqual(
 				await executeScript(sessionId, "const intro = document.querySelector('.brand-intro'); return { title: getComputedStyle(intro.querySelector('h1')).color, panel: getComputedStyle(intro).backgroundColor, accent: getComputedStyle(intro, '::after').backgroundColor };"),
-				{ title: "rgb(255, 250, 244)", panel: "rgb(23, 76, 78)", accent: "rgb(48, 133, 137)" },
+				{ title: "rgb(255, 250, 244)", panel: "rgb(23, 76, 78)", accent: theme === "light" ? "rgb(48, 133, 137)" : "rgb(69, 183, 188)" },
 			);
 		}
 
