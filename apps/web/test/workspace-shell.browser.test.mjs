@@ -1525,10 +1525,14 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			[webServer, chromeDriver],
 		);
 		for (const theme of ["light", "dark"]) {
-			assert.equal(
-				await executeScript(sessionId, `document.documentElement.dataset.theme = "${theme}"; const color = getComputedStyle(document.querySelector("main")).color; return ["h1", "#auth-heading", "header button[aria-pressed=true]"].every((selector) => getComputedStyle(document.querySelector(selector)).color === color);`),
-				true,
-				`landing text should use the readable foreground in ${theme} mode`,
+			await executeScript(sessionId, `document.documentElement.dataset.theme = "${theme}";`);
+			await waitFor(
+				async () => await executeScript(
+					sessionId,
+					"const color = getComputedStyle(document.querySelector('main')).color; return ['h1', '#auth-heading', 'header button[aria-pressed=true]'].every((selector) => getComputedStyle(document.querySelector(selector)).color === color);",
+				),
+				`the landing headings and selected language to share the ${theme} foreground`,
+				[webServer, chromeDriver],
 			);
 		}
 
