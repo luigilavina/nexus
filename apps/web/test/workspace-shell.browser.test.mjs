@@ -1052,7 +1052,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 			{
 				visible: "Tema escuro",
 				label: "Ativar tema claro",
-				background: "rgb(11, 17, 32)",
+				background: "rgb(52, 51, 51)",
 			},
 		);
 
