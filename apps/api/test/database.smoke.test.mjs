@@ -1665,6 +1665,58 @@ test("registration, authentication, and private workspace authorization are enfo
   await prisma.financeTransaction.delete({ where: { id: expense.id } });
   await prisma.workspace.delete({ where: { id: siblingFinanceWorkspace.id } });
 
+  const installmentsPath = `${workspaceFinancePath}/installments`;
+  const installmentBody = {
+    type: "EXPENSE",
+    amountCents: 13000,
+    category: "Gym",
+    transactionDate: "2028-01-31",
+    installmentCount: 6,
+  };
+  const createInstallments = (body, cookie, origin = "http://localhost:3000") =>
+    request(installmentsPath, { body, cookie, origin });
+  assert.equal((await createInstallments(installmentBody)).status, 401);
+  assert.equal((await createInstallments(installmentBody, otherCookie)).status, 404);
+  assert.equal(
+    (await createInstallments(installmentBody, ownerCookie, "https://example.test")).status,
+    403,
+  );
+  for (const invalid of [
+    { ...installmentBody, installmentCount: 1 },
+    { ...installmentBody, installmentCount: 121 },
+    { ...installmentBody, installmentCount: "6" },
+    { ...installmentBody, transactionDate: "9999-12-31" },
+  ]) {
+    assert.equal((await createInstallments(invalid, ownerCookie)).status, 400);
+  }
+  assert.equal(await prisma.financeTransaction.count({ where: { workspaceId: workspace.id } }), 0);
+  const scheduledExpense = await createInstallments(installmentBody, ownerCookie);
+  assert.equal(scheduledExpense.status, 201);
+  const installments = await scheduledExpense.json();
+  assert.deepEqual(installments.map(({ transactionDate, amountCents }) => [transactionDate, amountCents]), [
+    ["2028-01-31", 13000],
+    ["2028-02-29", 13000],
+    ["2028-03-31", 13000],
+    ["2028-04-30", 13000],
+    ["2028-05-31", 13000],
+    ["2028-06-30", 13000],
+  ]);
+  const scheduledIncome = await createInstallments(
+    { ...installmentBody, type: "INCOME", category: "Contract", installmentCount: 2 },
+    ownerCookie,
+  );
+  assert.equal(scheduledIncome.status, 201);
+  assert.equal((await scheduledIncome.json()).every(({ type }) => type === "INCOME"), true);
+  assert.equal(await prisma.financeTransaction.count({ where: { workspaceId: workspace.id } }), 8);
+  assert.equal(
+    (await request(`${workspaceFinancePath}/${installments[0].id}`, {
+      method: "DELETE", cookie: ownerCookie, origin: "http://localhost:3000",
+    })).status,
+    204,
+  );
+  assert.equal(await prisma.financeTransaction.count({ where: { workspaceId: workspace.id } }), 7);
+  await prisma.financeTransaction.deleteMany({ where: { workspaceId: workspace.id } });
+
   const emptyWorkspaceList = await request("/workspaces", {
     method: "GET",
     cookie: otherCookie,

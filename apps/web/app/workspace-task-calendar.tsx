@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { applyDateShortcut, localTodayKey } from "./date-shortcuts";
 import DeleteAction from "./delete-action";
 import { type Locale, useLocale } from "./locale";
 import TrashIcon from "./trash-icon";
@@ -109,11 +110,6 @@ function isEventForWorkspace(
 
 function toDateKey(date: Date): string {
 	return date.toISOString().slice(0, 10);
-}
-
-function localTodayKey(): string {
-	const now = new Date();
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 export default function WorkspaceTaskCalendar({
@@ -630,6 +626,11 @@ export default function WorkspaceTaskCalendar({
 									}}
 									onChange={(event) =>
 										setEventDateDraft({ text: event.target.value, locale })
+									}
+									onKeyDown={(event) =>
+										applyDateShortcut(event, (dateKey) =>
+											setEventDateDraft({ text: formatEventDate(dateKey, locale), locale }),
+										)
 									}
 									placeholder={t("MM/DD/YYYY")}
 									ref={eventDateInput}

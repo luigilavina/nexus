@@ -2,18 +2,26 @@
 
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "./locale";
+import { localTodayKey } from "./date-shortcuts";
+import LocalizedDateInput from "./localized-date-input";
 import DeleteAction from "./delete-action";
 import {
 	amountCentsToDraft,
 	formatAmountDraft,
 	formatFinanceDate,
 	formatFinanceMonth,
-	getLocalMonthKey,
 	isFinanceDate,
 	normalizeAmountDraft,
 	parseAmountToCents,
-	shiftMonth,
 } from "./workspace-finance-format";
+import {
+	type FinancePeriod,
+	financePeriodRange,
+	financeTotals,
+	financeTrend,
+	shiftFinancePeriod,
+} from "./workspace-finance-period";
+import WorkspaceFinanceTrend from "./workspace-finance-trend";
 
 type TransactionType = "INCOME" | "EXPENSE";
 type TransactionFilter = "ALL" | TransactionType;
@@ -37,6 +45,8 @@ type Draft = {
 	category: string;
 	transactionDate: string;
 	description: string;
+	monthly: boolean;
+	installmentCount: string;
 };
 
 type Feedback = { kind: "error" | "success"; message: string };
@@ -50,10 +60,15 @@ const API_BASE_URL = (
 	process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
 ).replace(/\/+$/, "");
 
-function localTodayKey(): string {
-	const now = new Date();
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
+const categorySuggestions = {
+	INCOME: ["Salary", "Freelance", "Rent received", "Other income"],
+	EXPENSE: ["Subscriptions", "Groceries", "Housing", "Transport", "Health", "Education", "Leisure"],
+};
+const periods = [
+	{ id: "day", label: "Day", income: "Income this day", expenses: "Expenses this day" },
+	{ id: "week", label: "Week", income: "Income this week", expenses: "Expenses this week" },
+	{ id: "month", label: "Month", income: "Income this month", expenses: "Expenses this month" },
+] as const;
 
 function isFinanceTransaction(
 	value: unknown,
@@ -83,6 +98,8 @@ function emptyDraft(): Draft {
 		category: "",
 		transactionDate: localTodayKey(),
 		description: "",
+		monthly: false,
+		installmentCount: "",
 	};
 }
 
@@ -103,12 +120,14 @@ export default function WorkspaceFinance({
 	const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
 	const [loadState, setLoadState] = useState<LoadState>("loading");
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
-	const [month, setMonth] = useState(() => getLocalMonthKey());
+	const [anchor, setAnchor] = useState(localTodayKey);
+	const [period, setPeriod] = useState<FinancePeriod>("month");
 	const [filter, setFilter] = useState<TransactionFilter>("ALL");
 	const [formOpen, setFormOpen] = useState(false);
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [draft, setDraft] = useState<Draft>(() => emptyDraft());
 	const [saving, setSaving] = useState(false);
+	const [saveUncertain, setSaveUncertain] = useState(false);
 	const [deletingId, setDeletingId] = useState<string | null>(null);
 	const requestId = useRef(0);
 	const currencyFormatter = useMemo(
@@ -154,32 +173,40 @@ export default function WorkspaceFinance({
 		};
 	}, [loadTransactions]);
 
-	const monthlyTransactions = transactions.filter((item) =>
-		item.transactionDate.startsWith(month),
+	const { start, end } = financePeriodRange(anchor, period);
+	const periodTransactions = transactions.filter(
+		(item) => item.transactionDate >= start && item.transactionDate <= end,
 	);
-	const totals = monthlyTransactions.reduce(
-		(current, item) => {
-			if (item.type === "INCOME") current.income += item.amountCents;
-			else current.expenses += item.amountCents;
-			return current;
-		},
-		{ income: 0, expenses: 0 },
-	);
+	const totals = financeTotals(periodTransactions);
 	const balance = totals.income - totals.expenses;
-	const visibleTransactions = monthlyTransactions.filter(
+	const visibleTransactions = periodTransactions.filter(
 		(item) => filter === "ALL" || item.type === filter,
 	);
+	const trend = useMemo(() => financeTrend(transactions, anchor), [transactions, anchor]);
+	const selectedPeriod = periods.find(({ id }) => id === period) ?? periods[2];
+	const periodLabel =
+		period === "month"
+			? formatFinanceMonth(anchor.slice(0, 7), locale)
+			: period === "week"
+				? `${formatFinanceDate(start, locale)} – ${formatFinanceDate(end, locale)}`
+				: formatFinanceDate(anchor, locale);
+	const monthly = !editingId && draft.monthly;
+	const count = Number(draft.installmentCount);
+	const validCount = /^\d+$/.test(draft.installmentCount) && Number.isInteger(count) && count >= 2 && count <= 120;
+	const installmentAmount = monthly ? parseAmountToCents(draft.amount, "en") : null;
 
 	function openNewForm(type: TransactionType = "EXPENSE") {
 		setEditingId(null);
-		setDraft({ ...emptyDraft(), type });
+		setDraft({ ...emptyDraft(), type, transactionDate: anchor });
 		setFeedback(null);
+		setSaveUncertain(false);
 		setFormOpen(true);
 	}
 
 	function openEditForm(item: FinanceTransaction) {
 		setEditingId(item.id);
 		setDraft({
+			...emptyDraft(),
 			type: item.type,
 			amount: amountCentsToDraft(item.amountCents),
 			category: item.category,
@@ -187,6 +214,7 @@ export default function WorkspaceFinance({
 			description: item.description ?? "",
 		});
 		setFeedback(null);
+		setSaveUncertain(false);
 		setFormOpen(true);
 	}
 
@@ -229,6 +257,7 @@ export default function WorkspaceFinance({
 
 	async function saveTransaction(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (saving || saveUncertain || loadState === "loading") return;
 		const amountCents = parseAmountToCents(draft.amount, "en");
 		const category = draft.category.trim();
 		const description = draft.description.trim();
@@ -245,6 +274,10 @@ export default function WorkspaceFinance({
 			});
 			return;
 		}
+		if (monthly && !validCount) {
+			setFeedback({ kind: "error", message: "Enter a number of installments from 2 to 120." });
+			return;
+		}
 
 		const body = {
 			type: draft.type,
@@ -252,10 +285,12 @@ export default function WorkspaceFinance({
 			category,
 			transactionDate: draft.transactionDate,
 			description: description || null,
+			...(monthly ? { installmentCount: count } : {}),
 		};
+		const transactionPath = `${API_BASE_URL}/workspaces/${workspaceId}/finance/transactions`;
 		const path = editingId
-			? `${API_BASE_URL}/workspaces/${workspaceId}/finance/transactions/${editingId}`
-			: `${API_BASE_URL}/workspaces/${workspaceId}/finance/transactions`;
+			? `${transactionPath}/${editingId}`
+			: monthly ? `${transactionPath}/installments` : transactionPath;
 		setSaving(true);
 		setFeedback(null);
 		let responseReceived = false;
@@ -278,24 +313,33 @@ export default function WorkspaceFinance({
 			}
 			outcomeMayBeUncertain = true;
 			const payload: unknown = await response.json();
-			if (!isFinanceTransaction(payload, workspaceId)) {
+			const records: unknown[] = monthly && Array.isArray(payload) ? payload : [payload];
+			if (
+				records.length !== (monthly ? count : 1) ||
+				!records.every((item) => isFinanceTransaction(item, workspaceId))
+			) {
 				throw new Error("Finance response was invalid.");
 			}
 			outcomeMayBeUncertain = false;
+			const recordIds = new Set(records.map(({ id }) => id));
 			setTransactions((current) =>
 				sortTransactions([
-					...current.filter((item) => item.id !== payload.id),
-					payload,
+					...current.filter((item) => !recordIds.has(item.id)),
+					...records,
 				]),
 			);
-			setMonth(payload.transactionDate.slice(0, 7));
+			setAnchor(draft.transactionDate);
+			if (filter !== "ALL" && filter !== draft.type) setFilter("ALL");
 			setFormOpen(false);
 			setFeedback({
 				kind: "success",
-				message: editingId ? "Transaction updated." : "Transaction saved.",
+				message: editingId ? "Transaction updated." : monthly ? "Installments saved." : "Transaction saved.",
 			});
 		} catch {
-			if (!responseReceived || outcomeMayBeUncertain) await loadTransactions();
+			if (!responseReceived || outcomeMayBeUncertain) {
+				setSaveUncertain(monthly);
+				await loadTransactions();
+			}
 			setFeedback({
 				kind: "error",
 				message: !responseReceived || outcomeMayBeUncertain
@@ -371,15 +415,59 @@ export default function WorkspaceFinance({
 				</div>
 			</section>
 
+			<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+				<fieldset aria-label={t("Finance period")} className="flex gap-1 rounded-xl bg-slate-50 p-1">
+					{periods.map(({ id, label }) => (
+						<button
+							aria-pressed={period === id}
+							className={`min-h-9 rounded-lg px-3 text-sm font-semibold ${period === id ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-brand-50"}`}
+							key={id}
+							onClick={() => setPeriod(id)}
+							type="button"
+						>
+							{t(label)}
+						</button>
+					))}
+				</fieldset>
+				<div className="flex min-w-0 flex-wrap items-center gap-1">
+					<button
+						aria-label={t("Previous period")}
+						className="size-9 shrink-0 rounded-lg border border-slate-200 text-slate-700 hover:bg-brand-50"
+						onClick={() => setAnchor((current) => shiftFinancePeriod(current, period, -1))}
+						type="button"
+					>
+						<span aria-hidden="true">←</span>
+					</button>
+					<p aria-live="polite" className="max-w-52 px-1 text-center text-sm font-semibold text-slate-800 first-letter:uppercase sm:max-w-none">
+						{periodLabel}
+					</p>
+					<button
+						aria-label={t("Next period")}
+						className="size-9 shrink-0 rounded-lg border border-slate-200 text-slate-700 hover:bg-brand-50"
+						onClick={() => setAnchor((current) => shiftFinancePeriod(current, period, 1))}
+						type="button"
+					>
+						<span aria-hidden="true">→</span>
+					</button>
+					<button
+						className="min-h-9 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+						onClick={() => setAnchor(localTodayKey())}
+						type="button"
+					>
+						{t("Today")}
+					</button>
+				</div>
+			</div>
+
 			<div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
 				<SummaryCard
-					label={t("Income this month")}
+					label={t(selectedPeriod.income)}
 					value={currencyFormatter.format(totals.income / 100)}
 					accent="emerald"
 					testId="finance-income-total"
 				/>
 				<SummaryCard
-					label={t("Expenses this month")}
+					label={t(selectedPeriod.expenses)}
 					value={currencyFormatter.format(totals.expenses / 100)}
 					accent="rose"
 					testId="finance-expenses-total"
@@ -444,7 +532,7 @@ export default function WorkspaceFinance({
 							</select>
 						</label>
 						<label className="block text-sm font-medium text-slate-700" htmlFor="finance-amount">
-							{t("Amount (BRL)")}
+							{t(monthly ? "Amount per installment (BRL)" : "Amount (BRL)")}
 							<input
 								autoComplete="off"
 								className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm tabular-nums text-slate-900 outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
@@ -456,38 +544,97 @@ export default function WorkspaceFinance({
 								value={formatAmountDraft(draft.amount, locale)}
 							/>
 						</label>
+						{!editingId ? (
+							<div className="grid gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 sm:col-span-2 sm:grid-cols-2">
+								<label className="block text-sm font-medium text-slate-700" htmlFor="finance-schedule">
+									{t("Schedule")}
+									<select
+										className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900"
+										id="finance-schedule"
+										value={monthly ? "monthly" : "single"}
+										onChange={(event) => {
+											const enabled = event.target.value === "monthly";
+											setDraft((current) => ({ ...current, monthly: enabled }));
+										}}
+									>
+										<option value="single">{t("One-time entry")}</option>
+										<option value="monthly">{t("Fixed monthly entry")}</option>
+									</select>
+								</label>
+								{monthly ? (
+									<>
+										<label className="block text-sm font-medium text-slate-700" htmlFor="finance-installment-count">
+											{t("Number of installments")}
+											<input
+												className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900"
+												id="finance-installment-count"
+												inputMode="numeric"
+												min={2}
+												max={120}
+												placeholder="6"
+												step={1}
+												required
+												type="number"
+												value={draft.installmentCount}
+												onChange={(event) => {
+													const value = event.target.value;
+													setDraft((current) => ({ ...current, installmentCount: value }));
+												}}
+											/>
+										</label>
+										<p className="text-sm text-slate-600 sm:col-span-2">
+											{t("One entry per month starting on the selected date. Edit or delete each entry separately.")}
+										</p>
+										{validCount && installmentAmount !== null ? (
+											<p className="text-sm font-semibold text-brand-700 sm:col-span-2" aria-live="polite">
+												{t("{count} × {amount} · Total: {total}")
+													.replace("{count}", String(count))
+													.replace("{amount}", currencyFormatter.format(installmentAmount / 100))
+													.replace("{total}", currencyFormatter.format(installmentAmount * count / 100))}
+											</p>
+										) : null}
+									</>
+								) : null}
+							</div>
+						) : null}
 						<label className="block text-sm font-medium text-slate-700" htmlFor="finance-category">
 							{t("Category")}
 							<input
 								autoComplete="off"
 								className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 								id="finance-category"
+								list="finance-category-suggestions"
 								maxLength={50}
 								onChange={(event) =>
 									setDraft((current) => ({ ...current, category: event.target.value }))
 								}
-								placeholder={t("e.g. Food")}
+								placeholder={t("Choose or type a category")}
 								required
 								value={draft.category}
 							/>
+							<datalist id="finance-category-suggestions">
+								{categorySuggestions[draft.type].map((category) => (
+									<option key={category} value={t(category)} />
+								))}
+							</datalist>
 						</label>
-						<label className="block text-sm font-medium text-slate-700" htmlFor="finance-date">
-							{t("Date")}
-							<input
+						<div>
+							<label className="block text-sm font-medium text-slate-700" htmlFor="finance-date">
+								{t(monthly ? "First installment date" : "Date")}
+							</label>
+							<LocalizedDateInput
 								className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 								id="finance-date"
-								lang={locale}
-								onChange={(event) =>
+								onValueChange={(transactionDate) =>
 									setDraft((current) => ({
 										...current,
-										transactionDate: event.target.value,
+										transactionDate,
 									}))
 								}
 								required
-								type="date"
 								value={draft.transactionDate}
 							/>
-						</label>
+						</div>
 						<label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="finance-description">
 							{t("Description (optional)")}
 							<input
@@ -516,7 +663,7 @@ export default function WorkspaceFinance({
 							</button>
 							<button
 								className="min-h-11 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-60"
-								disabled={saving}
+								disabled={saving || saveUncertain || loadState === "loading"}
 								type="submit"
 							>
 								{t(saving ? "Saving transaction..." : "Save transaction")}
@@ -539,36 +686,6 @@ export default function WorkspaceFinance({
 							<h3 className="mt-1 text-lg font-semibold text-slate-900" id="finance-transactions-title">
 								{t("Transactions")}
 							</h3>
-						</div>
-						<div className="inline-flex max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
-							<button
-								aria-label={t("Previous month")}
-								className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
-								onClick={() => setMonth((current) => shiftMonth(current, -1))}
-								type="button"
-							>
-								<span aria-hidden="true">←</span>
-							</button>
-							<p aria-live="polite" className="min-w-28 px-1 text-center text-sm font-semibold text-slate-800 first-letter:uppercase sm:min-w-36">
-								{formatFinanceMonth(month, locale)}
-							</p>
-							<button
-								aria-label={t("Next month")}
-								className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
-								onClick={() => setMonth((current) => shiftMonth(current, 1))}
-								type="button"
-							>
-								<span aria-hidden="true">→</span>
-							</button>
-							{month !== getLocalMonthKey() ? (
-								<button
-									className="rounded-lg px-2 py-2 text-xs font-semibold text-brand-700 transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
-									onClick={() => setMonth(getLocalMonthKey())}
-									type="button"
-								>
-									{t("Current month")}
-								</button>
-							) : null}
 						</div>
 					</div>
 					<fieldset aria-label={t("Filter transactions")} className="mt-4 flex max-w-full gap-1 overflow-x-auto pb-1">
@@ -608,10 +725,10 @@ export default function WorkspaceFinance({
 					<div className="px-5 py-12 text-center sm:px-8 sm:py-16" data-testid="finance-empty-state">
 						<span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-50 text-xl text-brand-600">↗</span>
 						<h4 className="mt-4 text-base font-semibold text-slate-900">
-							{filter === "ALL" ? t("No transactions for this month.") : t("No matching transactions.")}
+							{filter === "ALL" ? t("No transactions in this period.") : t("No matching transactions.")}
 						</h4>
 						<p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-							{t("Add an income or expense to see it here and update your monthly summary.")}
+							{t("Add an income or expense to see it here and update your summary.")}
 						</p>
 						<button
 							className="mt-5 min-h-11 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
@@ -668,6 +785,7 @@ export default function WorkspaceFinance({
 					</ul>
 				)}
 			</section>
+			{loadState === "ready" ? <WorkspaceFinanceTrend points={trend} currencyFormatter={currencyFormatter} /> : null}
 		</div>
 	);
 }

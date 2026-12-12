@@ -55,7 +55,7 @@ Due dates are optional calendar dates in `YYYY-MM-DD` format. They have no time 
 
 ### Personal finance
 
-The initial finance scope stores manually entered income and expense records in the member's private workspace. Amounts are positive integer cents in BRL; each record has a category and calendar date, with an optional description. Bank connections, payment processing, recurring transactions, budgets, currency conversion, and tax advice are outside this initial scope.
+Finance stores manually entered income and expense records in the member's private workspace. Amounts are positive integer cents in BRL. Each record has a category and calendar date, with an optional description. Users can add a single entry or schedule a finite set of monthly entries at the same amount per occurrence, then edit or delete each entry separately. Totals follow the selected day, week, or month. The six-month chart includes scheduled entries in the months they belong to. Category suggestions are optional and users can enter their own. Bank connections, payment processing, open-ended recurrence, budgets, currency conversion, and tax advice are outside this scope.
 
 Product scope and roadmap changes require owner approval.
 

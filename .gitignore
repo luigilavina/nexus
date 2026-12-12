@@ -124,6 +124,9 @@ dist
 # vuepress v2.x temp directory
 .temp
 
+# Owner-provided font binaries, supplied separately when provisioning the web app.
+/apps/web/public/fonts/garet/
+
 # Sveltekit cache directory
 .svelte-kit/
 

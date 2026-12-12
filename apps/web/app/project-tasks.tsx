@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import { useLocale } from "./locale";
+import LocalizedDateInput from "./localized-date-input";
 import DeleteAction from "./delete-action";
 import TrashIcon from "./trash-icon";
 
@@ -831,14 +832,13 @@ export default function ProjectTasks({
 								>
 									{t("Due date (optional)")}
 								</label>
-								<input
+								<LocalizedDateInput
 									className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 									disabled={
 										updating || submitting || deleting || Boolean(movingTaskId)
 									}
 									id="edit-task-due-date"
-									onChange={(event) => setEditedDueDate(event.target.value)}
-									type="date"
+									onValueChange={setEditedDueDate}
 									value={editedDueDate}
 								/>
 							</div>
