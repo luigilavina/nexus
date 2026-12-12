@@ -1,4 +1,4 @@
-# Nexus — Product vision
+# Unfoldd product vision
 
 An intelligent workspace and productivity platform for individuals and small teams. Combine projects, tasks, calendar, customizable tables, analytics and AI-assisted workflows. The goal is a usable, deployed portfolio product that demonstrates engineering competence, not a clone of every feature in Notion or Excel.
 

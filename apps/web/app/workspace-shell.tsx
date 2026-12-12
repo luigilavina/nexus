@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import BrandWordmark from "./brand-wordmark";
 import { useLocale } from "./locale";
 import { useTheme } from "./theme";
 
@@ -104,7 +105,10 @@ export function LanguageControl({
 	appearance?: "sidebar" | "surface";
 }) {
 	const { locale, setLocale, t } = useLocale();
-	const activeClass = "bg-white text-slate-900";
+	const activeClass =
+		appearance === "surface"
+			? "bg-brand-100 text-slate-900"
+			: "bg-white text-slate-900";
 	const inactiveClass =
 		appearance === "surface"
 			? "text-slate-600 hover:text-slate-900"
@@ -143,7 +147,7 @@ function ThemeControl() {
 		<button
 			aria-label={label}
 			aria-pressed={ready ? theme === "dark" : undefined}
-			className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:cursor-wait disabled:opacity-60"
+			className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300 disabled:cursor-wait disabled:opacity-60"
 			data-testid="theme-toggle"
 			disabled={!ready}
 			onClick={toggleTheme}
@@ -191,6 +195,8 @@ export default function WorkspaceShell({
 	const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
 	const [desktopNavigationVisible, setDesktopNavigationVisible] =
 		useState(true);
+	const restoreSidebarButton = useRef<HTMLButtonElement>(null);
+	const hideSidebarButton = useRef<HTMLButtonElement>(null);
 	const activeTitle = t(
 		navigation.find((item) => item.id === activeView)?.label ?? "Home",
 	);
@@ -200,21 +206,31 @@ export default function WorkspaceShell({
 		setMobileNavigationOpen(false);
 	}
 
+	function toggleDesktopNavigation(visible: boolean) {
+		setDesktopNavigationVisible(visible);
+		const target = visible ? hideSidebarButton : restoreSidebarButton;
+		requestAnimationFrame(() => target.current?.focus({ preventScroll: true }));
+	}
+
 	return (
-		<div className="workspace-canvas fixed inset-0 isolate overflow-hidden text-slate-900">
-			{mobileNavigationOpen ? (
-				<button
-					aria-label={t("Close navigation")}
-					className="fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
-					onClick={() => setMobileNavigationOpen(false)}
-					type="button"
-				/>
-			) : null}
+		<div
+			className="workspace-canvas workspace-shell fixed inset-0 isolate overflow-hidden text-slate-900"
+			data-desktop-navigation={desktopNavigationVisible ? "open" : "closed"}
+			data-mobile-navigation={mobileNavigationOpen ? "open" : "closed"}
+		>
+			<button
+				aria-hidden={!mobileNavigationOpen}
+				aria-label={t("Close navigation")}
+				className="workspace-backdrop fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
+				disabled={!mobileNavigationOpen}
+				onClick={() => setMobileNavigationOpen(false)}
+				type="button"
+			/>
 
 			<div className="flex h-full w-full">
 				<div
 					aria-hidden="true"
-					className={`hidden h-full shrink-0 transition-[width] duration-200 lg:block ${desktopNavigationVisible ? "w-[286px]" : "w-0"}`}
+					className="workspace-sidebar-space hidden h-full shrink-0 lg:block"
 				/>
 				<main
 					className="workspace-content h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-10 pt-4 sm:px-8 sm:pt-7 xl:px-12"
@@ -222,14 +238,14 @@ export default function WorkspaceShell({
 					key={activeView}
 				>
 					<header
-						className={`mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 pb-4 ${desktopNavigationVisible ? "mx-auto max-w-[1440px]" : ""}`}
+						className="workspace-header mx-auto mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-brand-200 pb-4"
 					>
-						<div className="flex min-w-0 items-center gap-3">
+						<div className="flex min-w-0 items-center">
 							<button
 								aria-controls="workspace-sidebar"
 								aria-expanded={mobileNavigationOpen}
 								aria-label={t("Open navigation")}
-								className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:hidden"
+								className="mr-3 grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden"
 								onClick={() => setMobileNavigationOpen(true)}
 								type="button"
 							>
@@ -237,21 +253,24 @@ export default function WorkspaceShell({
 									☰
 								</span>
 							</button>
-							{!desktopNavigationVisible ? (
+							<div className="workspace-sidebar-restore hidden shrink-0 lg:flex">
 								<button
 									aria-controls="workspace-sidebar"
 									aria-expanded="false"
+									aria-hidden={desktopNavigationVisible}
 									aria-label={t("Show sidebar")}
 									title={t("Show sidebar")}
-									className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:-ml-4 lg:grid xl:-ml-8"
-									onClick={() => setDesktopNavigationVisible(true)}
+									className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+									onClick={() => toggleDesktopNavigation(true)}
+									ref={restoreSidebarButton}
+									tabIndex={desktopNavigationVisible ? -1 : 0}
 									type="button"
 								>
 									<WorkspaceIcon name="sidebar" />
 								</button>
-							) : null}
+							</div>
 							<div className="min-w-0">
-								<h1 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+								<h1 className="truncate border-s-4 border-brand-500 ps-3 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
 									{activeTitle}
 								</h1>
 							</div>
@@ -264,32 +283,28 @@ export default function WorkspaceShell({
 				<aside
 					id="workspace-sidebar"
 					aria-label={t("Main navigation")}
-					className={`fixed inset-y-0 left-0 z-50 flex w-[286px] max-w-full shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-[#171a2c] px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 transition-transform duration-200 lg:shadow-none ${desktopNavigationVisible ? "lg:flex" : "lg:hidden"} ${mobileNavigationOpen ? "visible translate-x-0" : "invisible -translate-x-full lg:visible lg:translate-x-0"}`}
+					className="fixed inset-y-0 left-0 z-50 flex max-w-full shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 px-4 py-5 text-slate-100 shadow-2xl shadow-slate-950/15 lg:shadow-none"
 				>
 					<div className="flex items-center justify-between px-2">
-						<div className="flex items-center gap-3">
-							<div className="grid h-10 w-10 place-items-center rounded-2xl bg-indigo-600 text-sm font-black text-white shadow-lg shadow-indigo-950/30">
-								N
-							</div>
-							<div>
-								<p className="font-semibold tracking-tight text-white">Nexus</p>
-								<p className="text-[11px] text-slate-400">{t("Workspace")}</p>
-							</div>
+						<div className="min-w-0 py-1">
+							<BrandWordmark className="w-28 text-white" />
+							<p className="mt-2 text-xs text-slate-400">{t("Workspace")}</p>
 						</div>
 						<button
 							aria-controls="workspace-sidebar"
 							aria-expanded="true"
 							aria-label={t("Hide sidebar")}
 							title={t("Hide sidebar")}
-							className="hidden h-9 w-9 place-items-center rounded-lg border border-white/20 bg-white/5 text-slate-100 transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 lg:grid"
-							onClick={() => setDesktopNavigationVisible(false)}
+							className="hidden h-9 w-9 place-items-center rounded-lg border border-white/20 bg-white/5 text-slate-100 transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300 lg:grid"
+							onClick={() => toggleDesktopNavigation(false)}
+							ref={hideSidebarButton}
 							type="button"
 						>
 							<WorkspaceIcon name="sidebar" />
 						</button>
 						<button
 							aria-label={t("Close navigation")}
-							className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 lg:hidden"
+							className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300 lg:hidden"
 							onClick={() => setMobileNavigationOpen(false)}
 							type="button"
 						>
@@ -304,7 +319,7 @@ export default function WorkspaceShell({
 						{navigation.map((item) => (
 							<button
 								aria-current={activeView === item.id ? "page" : undefined}
-								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${activeView === item.id ? "bg-indigo-400/20 text-white ring-1 ring-inset ring-indigo-300/25" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
+								className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300 ${activeView === item.id ? "bg-brand-600 text-white ring-1 ring-inset ring-brand-300/70" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}
 								data-workspace-view={item.id}
 								key={item.id}
 								onClick={() => navigate(item.id)}
@@ -315,7 +330,7 @@ export default function WorkspaceShell({
 								{activeView === item.id ? (
 									<span
 										aria-hidden="true"
-										className="ml-auto h-1.5 w-1.5 rounded-full bg-indigo-300"
+										className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-300"
 									/>
 								) : null}
 							</button>
@@ -344,7 +359,7 @@ export default function WorkspaceShell({
 							<ThemeControl />
 						</div>
 						<div className="mt-4 flex min-w-0 items-center gap-3 rounded-xl bg-white/5 px-3 py-3">
-							<div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-400/20 text-xs font-bold text-indigo-200">
+							<div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-400/20 text-xs font-bold text-brand-200">
 								{(userDisplayName || userEmail).slice(0, 1).toUpperCase()}
 							</div>
 							<div className="min-w-0 flex-1">
@@ -357,7 +372,7 @@ export default function WorkspaceShell({
 									</p>
 								) : null}
 								<button
-									className="mt-1 text-xs text-slate-400 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300"
+									className="mt-1 text-xs text-slate-400 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300"
 									disabled={isSigningOut}
 									onClick={onSignOut}
 									type="button"

@@ -38,5 +38,5 @@ export function serializeRowsToCsv(
 
 export function csvFilename(tableId: string): string {
 	const safeTableId = tableId.replace(/[^a-zA-Z0-9_-]/g, "_") || "table";
-	return `nexus-table-${safeTableId}.csv`;
+	return `unfoldd-table-${safeTableId}.csv`;
 }

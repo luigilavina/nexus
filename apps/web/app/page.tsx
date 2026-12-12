@@ -1,5 +1,7 @@
 "use client";
 
+import BrandWordmark from "./brand-wordmark";
+
 import {
 	type FormEvent,
 	useCallback,
@@ -212,7 +214,7 @@ function getRequestError(status: number, mode: Mode): string {
 	if (status === 429) {
 		return "There have been too many attempts. Wait a moment and try again.";
 	}
-	return "Nexus could not complete the request. Try again later.";
+	return "Unfoldd could not complete the request. Try again later.";
 }
 
 export default function Home() {
@@ -481,7 +483,7 @@ export default function Home() {
 					setFeedback({
 						kind: "error",
 						message:
-							"Nexus could not check your session. Check your connection and try again.",
+							"Unfoldd could not check your session. Check your connection and try again.",
 					});
 				}
 			}
@@ -534,7 +536,7 @@ export default function Home() {
 			if (!publicUser) {
 				setFeedback({
 					kind: "error",
-					message: "Nexus received an invalid sign-in response. Try again.",
+					message: "Unfoldd received an invalid sign-in response. Try again.",
 				});
 				return;
 			}
@@ -545,7 +547,7 @@ export default function Home() {
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not reach the API. Check your connection and try again.",
+					"Unfoldd could not reach the API. Check your connection and try again.",
 			});
 		} finally {
 			setSubmitting(false);
@@ -565,7 +567,7 @@ export default function Home() {
 			if (!response.ok) {
 				setFeedback({
 					kind: "error",
-					message: "Nexus could not sign you out. Try again.",
+					message: "Unfoldd could not sign you out. Try again.",
 				});
 				return;
 			}
@@ -578,7 +580,7 @@ export default function Home() {
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not reach the API. Check your connection and try again.",
+					"Unfoldd could not reach the API. Check your connection and try again.",
 			});
 		} finally {
 			setSubmitting(false);
@@ -612,7 +614,7 @@ export default function Home() {
 					message:
 						response.status === 400
 							? "Enter a workspace name from 1 to 100 characters."
-							: "Nexus could not create the workspace. Try again later.",
+							: "Unfoldd could not create the workspace. Try again later.",
 				});
 				return;
 			}
@@ -621,7 +623,7 @@ export default function Home() {
 			if (!isWorkspace(payload)) {
 				setFeedback({
 					kind: "error",
-					message: "Nexus received an invalid workspace response. Try again.",
+					message: "Unfoldd received an invalid workspace response. Try again.",
 				});
 				return;
 			}
@@ -634,7 +636,7 @@ export default function Home() {
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not reach the API. Check your connection and try again.",
+					"Unfoldd could not reach the API. Check your connection and try again.",
 			});
 		} finally {
 			setWorkspaceSubmitting(false);
@@ -674,7 +676,7 @@ export default function Home() {
 			if (!response.ok) {
 				if (response.status >= 500) {
 					setProjectFeedback(
-						"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+						"Unfoldd could not confirm whether project creation completed. Refresh the list before trying again.",
 					);
 					void loadProjects();
 					return;
@@ -682,7 +684,7 @@ export default function Home() {
 				setProjectFeedback(
 					response.status === 400
 						? "Enter a project name from 1 to 100 characters."
-						: "Nexus could not create the project. Try again later.",
+						: "Unfoldd could not create the project. Try again later.",
 				);
 				return;
 			}
@@ -690,7 +692,7 @@ export default function Home() {
 			const payload: unknown = await response.json();
 			if (!isProject(payload) || payload.workspaceId !== selectedWorkspaceId) {
 				setProjectFeedback(
-					"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+					"Unfoldd could not confirm whether project creation completed. Refresh the list before trying again.",
 				);
 				void loadProjects();
 				return;
@@ -705,7 +707,7 @@ export default function Home() {
 			setSelectedProjectId(payload.id);
 		} catch {
 			setProjectFeedback(
-				"Nexus could not confirm whether project creation completed. Refresh the list before trying again.",
+				"Unfoldd could not confirm whether project creation completed. Refresh the list before trying again.",
 			);
 			void loadProjects();
 		} finally {
@@ -750,7 +752,7 @@ export default function Home() {
 					setProjectDetailFeedback({
 						kind: "error",
 						message:
-							"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+							"Unfoldd could not confirm whether the update completed. Refresh the project before trying again.",
 					});
 					void loadProjectDetails();
 					void loadProjects();
@@ -761,7 +763,7 @@ export default function Home() {
 					message:
 						response.status === 400
 							? "Enter a project name from 1 to 100 characters."
-							: "Nexus could not update the project. Try again later.",
+							: "Unfoldd could not update the project. Try again later.",
 				});
 				return;
 			}
@@ -775,7 +777,7 @@ export default function Home() {
 				setProjectDetailFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+						"Unfoldd could not confirm whether the update completed. Refresh the project before trying again.",
 				});
 				void loadProjectDetails();
 				void loadProjects();
@@ -798,7 +800,7 @@ export default function Home() {
 			setProjectDetailFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the update completed. Refresh the project before trying again.",
+					"Unfoldd could not confirm whether the update completed. Refresh the project before trying again.",
 			});
 			void loadProjectDetails();
 			void loadProjects();
@@ -846,7 +848,7 @@ export default function Home() {
 			setProjectDeleteFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the project was deleted. Check the project list before trying again.",
+					"Unfoldd could not confirm whether the project was deleted. Check the project list before trying again.",
 			});
 		} finally {
 			setProjectDeletingId(null);
@@ -875,7 +877,7 @@ export default function Home() {
 					>
 						{t("Workspace")}
 						<select
-							className="max-w-36 rounded-lg sm:max-w-56 border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+							className="max-w-36 rounded-lg sm:max-w-56 border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-800 outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 							disabled={projectMutationPending}
 							id="workspace-select"
 							onChange={(event) => {
@@ -935,7 +937,7 @@ export default function Home() {
 					>
 						<p className="text-sm text-rose-700">
 							{t(
-								"Nexus could not load your workspaces. Check your connection and try again.",
+								"Unfoldd could not load your workspaces. Check your connection and try again.",
 							)}
 						</p>
 						<button
@@ -948,12 +950,7 @@ export default function Home() {
 					</div>
 				) : workspaceState.status === "needs-creation" ? (
 					<section className="mx-auto mt-12 max-w-xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
-						<div className="mb-7 grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-700">
-							<span aria-hidden="true" className="text-xl">
-								✦
-							</span>
-						</div>
-						<p className="text-sm font-semibold text-indigo-700">Nexus</p>
+						<BrandWordmark className="mb-4 w-24 text-brand-700" />
 						<h2 className="mt-2 text-2xl font-semibold tracking-tight">
 							{t("Create your private workspace")}
 						</h2>
@@ -970,7 +967,7 @@ export default function Home() {
 								{t("Workspace name")}
 							</label>
 							<input
-								className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+								className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 								id="workspace-name"
 								maxLength={100}
 								minLength={1}
@@ -985,7 +982,7 @@ export default function Home() {
 								</p>
 							) : null}
 							<button
-								className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+								className="rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-200 transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60"
 								disabled={workspaceSubmitting}
 								type="submit"
 							>
@@ -999,24 +996,28 @@ export default function Home() {
 					<div className="min-w-0">
 						{activeView === "home" ? (
 							<div className="space-y-7">
-								<section className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-white p-5 sm:p-8">
-									<h2 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">
-										{t("Welcome back")},{" "}
-										{auth.user.displayName || auth.user.email.split("@")[0]}.
-									</h2>
-									<p className="mt-2 text-sm text-slate-600">
-										{t("What would you like to work on today?")}
-									</p>
-									<div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+								<section>
+									<div className="brand-feature rounded-3xl px-5 py-7 sm:px-8 sm:py-10 lg:px-10">
+										<div className="brand-feature-copy">
+											<h2 className="break-words text-3xl font-extrabold tracking-tight sm:text-4xl">
+												{t("Welcome back")},{" "}
+												{auth.user.displayName || auth.user.email.split("@")[0]}.
+											</h2>
+											<p className="brand-feature-muted mt-3 text-sm sm:text-base">
+												{t("What would you like to work on today?")}
+											</p>
+										</div>
+									</div>
+									<div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
 										{workspaceShortcuts.map(
 											({ view, title, description, icon }) => (
 												<button
-													className="group flex min-w-0 items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50"
+													className="group flex min-w-0 items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-brand-500 hover:bg-brand-50"
 													key={view}
 													onClick={() => setActiveView(view)}
 													type="button"
 												>
-													<span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-700">
+													<span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-600 text-white ring-2 ring-brand-200/60">
 														<WorkspaceIcon name={icon} />
 													</span>
 													<span className="min-w-0">
@@ -1046,11 +1047,11 @@ export default function Home() {
 										role="alert"
 									>
 										{t(
-											"Nexus could not load these projects. Check workspace access or your connection, then try again.",
+											"Unfoldd could not load these projects. Check workspace access or your connection, then try again.",
 										)}
 									</section>
 								) : projectState.status === "empty" ? (
-									<section className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
+									<section className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
 										<h3 className="font-semibold text-slate-900">
 											{t("No projects yet")}
 										</h3>
@@ -1058,7 +1059,7 @@ export default function Home() {
 											{t("Create your first project to get started.")}
 										</p>
 										<button
-											className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"
+											className="mt-5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white"
 											onClick={() => setActiveView("projects")}
 											type="button"
 										>
@@ -1069,7 +1070,7 @@ export default function Home() {
 									<section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
 										<div className="mb-5 flex items-center justify-between gap-3">
 											<div>
-												<p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
+												<p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">
 													{t("Workspace overview")}
 												</p>
 												<h3 className="mt-1 text-lg font-semibold text-slate-900">
@@ -1077,7 +1078,7 @@ export default function Home() {
 												</h3>
 											</div>
 											<button
-												className="text-sm font-semibold text-indigo-700 hover:text-indigo-900"
+												className="text-sm font-semibold text-brand-700 hover:text-brand-900"
 												onClick={() => setActiveView("projects")}
 												type="button"
 											>
@@ -1088,7 +1089,7 @@ export default function Home() {
 										<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 											{projectState.items.slice(0, 6).map((project) => (
 												<button
-													className="group flex min-h-28 flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:shadow-lg hover:shadow-indigo-100/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+													className="group flex min-h-28 flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:-translate-y-0.5 hover:border-brand-200 hover:bg-white hover:shadow-lg hover:shadow-brand-100/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
 													key={project.id}
 													onClick={() => {
 														saveSelectedProjectId(project.id);
@@ -1098,14 +1099,14 @@ export default function Home() {
 													}}
 													type="button"
 												>
-													<span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+													<span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-100 text-brand-700">
 														<span aria-hidden="true">▦</span>
 													</span>
 													<span className="mt-4 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
 														{project.name}
 														<span
 															aria-hidden="true"
-															className="text-indigo-600 transition group-hover:translate-x-1"
+															className="text-brand-600 transition group-hover:translate-x-1"
 														>
 															→
 														</span>
@@ -1168,7 +1169,7 @@ export default function Home() {
 											) : null}
 										</div>
 										<button
-											className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700"
+											className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700"
 											onClick={() =>
 												document.getElementById("project-name")?.focus()
 											}
@@ -1189,7 +1190,7 @@ export default function Home() {
 												{t("Project name")}
 											</label>
 											<input
-												className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+												className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 												id="project-name"
 												maxLength={100}
 												minLength={1}
@@ -1200,7 +1201,7 @@ export default function Home() {
 											/>
 										</div>
 										<button
-											className="mt-3 w-full rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 disabled:opacity-60 sm:mt-0 sm:w-auto"
+											className="mt-3 w-full rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700 disabled:opacity-60 sm:mt-0 sm:w-auto"
 											disabled={
 												projectMutationPending ||
 												projectState.status === "idle" ||
@@ -1246,7 +1247,7 @@ export default function Home() {
 										<div className="mt-5 space-y-3" role="alert">
 											<p className="text-sm text-rose-700">
 												{t(
-													"Nexus could not load these projects. Check workspace access or your connection, then try again.",
+													"Unfoldd could not load these projects. Check workspace access or your connection, then try again.",
 												)}
 											</p>
 											<button
@@ -1270,7 +1271,7 @@ export default function Home() {
 													>
 														<button
 															aria-pressed={selectedProjectId === project.id}
-															className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${selectedProjectId === project.id ? "border-indigo-200 bg-indigo-50 shadow-sm" : "border-slate-200 hover:bg-slate-50"}`}
+															className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${selectedProjectId === project.id ? "border-brand-200 bg-brand-50 shadow-sm" : "border-slate-200 hover:bg-slate-50"}`}
 															disabled={projectDeletingId !== null}
 															onClick={() => {
 																saveSelectedProjectId(project.id);
@@ -1280,7 +1281,7 @@ export default function Home() {
 															}}
 															type="button"
 														>
-															<span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+															<span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-100 text-brand-700">
 																▦
 															</span>
 															<span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
@@ -1335,7 +1336,7 @@ export default function Home() {
 															{t(
 																projectDetailFeedback?.message ??
 																	t(
-																		"Nexus could not load this project. Check workspace access or your connection, then try again.",
+																		"Unfoldd could not load this project. Check workspace access or your connection, then try again.",
 																	),
 															)}
 														</p>
@@ -1361,7 +1362,7 @@ export default function Home() {
 																	{t("Project name")}
 																</label>
 																<input
-																	className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+																	className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 																	id="edit-project-name"
 																	maxLength={100}
 																	minLength={1}
@@ -1415,52 +1416,45 @@ export default function Home() {
 			</div>
 		</WorkspaceShell>
 	) : (
-		<main className="workspace-canvas relative min-h-screen overflow-hidden px-4 py-5 text-slate-900 sm:px-8 sm:py-8">
-			<div
-				aria-hidden="true"
-				className="pointer-events-none absolute -left-28 top-28 h-80 w-80 rounded-full bg-indigo-200/40 blur-3xl"
-			/>
-			<div
-				aria-hidden="true"
-				className="pointer-events-none absolute -right-32 bottom-0 h-96 w-96 rounded-full bg-violet-200/40 blur-3xl"
-			/>
-			<header className="relative mx-auto flex max-w-7xl items-center justify-between">
+		<main className="workspace-canvas flex min-h-screen flex-col px-4 text-slate-900 sm:px-8">
+			<header className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-b-2 border-brand-500 py-5 sm:py-7">
 				<a
-					className="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+					className="rounded-sm text-brand-700"
 					href="/"
 				>
-					<span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-black text-white shadow-lg shadow-indigo-200">
-						N
-					</span>
-					<span className="text-lg font-semibold tracking-tight">Nexus</span>
+					<BrandWordmark className="w-28 sm:w-36" />
 				</a>
-				<div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/80 p-1.5 shadow-sm">
+				<div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:gap-2">
 					<span className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
 						{t("Language")}
 					</span>
 					<LanguageControl appearance="surface" />
 				</div>
 			</header>
-			<div className="relative mx-auto grid min-h-[calc(100vh-112px)] max-w-7xl items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)] lg:gap-16 lg:py-14">
-				<section className="max-w-2xl">
-					<h1 className="max-w-xl text-3xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-						{t("A clearer space for your work.")}
-					</h1>
-					<p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
-						{t(
-							"A thoughtful space to plan work, follow progress, and focus on what matters.",
-						)}
-					</p>
-					<div className="mt-9 grid gap-3 sm:grid-cols-3">
+			<div className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-8 py-8 sm:py-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16 xl:gap-24">
+				<section className="min-w-0 max-w-2xl">
+					<div className="brand-feature brand-intro rounded-3xl px-5 py-7 sm:px-8 sm:py-10 lg:px-10 lg:py-14">
+						<div className="brand-feature-copy">
+							<h1 className="break-words text-3xl font-extrabold leading-[1.06] tracking-tight sm:text-4xl xl:text-5xl">
+								{t("No rush to be productive.")}
+							</h1>
+							<p className="brand-feature-muted mt-4 text-base leading-7 sm:text-lg">
+								{t(
+									"A thoughtful space to plan work, follow progress, and focus on what matters.",
+								)}
+							</p>
+						</div>
+					</div>
+					<div className="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-4">
 						{workspaceShortcuts.slice(0, 3).map(({ view, title, icon }) => (
 							<div
-								className="rounded-2xl border border-white bg-white/75 p-4 shadow-sm backdrop-blur"
+								className="min-w-0 rounded-2xl border border-slate-200 bg-white px-2 py-3 sm:px-4 sm:py-4"
 								key={view}
 							>
-								<span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-50 text-sm font-semibold text-indigo-700">
+								<span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white">
 									<WorkspaceIcon name={icon} />
 								</span>
-								<p className="mt-4 text-sm font-semibold text-slate-800">
+								<p className="mt-2 break-words text-xs font-semibold text-slate-800 sm:text-sm">
 									{t(title)}
 								</p>
 							</div>
@@ -1469,9 +1463,9 @@ export default function Home() {
 				</section>
 				<section
 					aria-labelledby="auth-heading"
-					className="order-first mx-auto w-full max-w-md rounded-[28px] border border-white bg-white/90 p-6 shadow-2xl shadow-slate-300/40 backdrop-blur-xl sm:p-8 lg:order-none"
+					className="mx-auto w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8"
 				>
-					<div className="mb-7">
+					<div className="mb-6">
 						<h2
 							className="mt-2 text-2xl font-semibold tracking-tight"
 							id="auth-heading"
@@ -1519,7 +1513,7 @@ export default function Home() {
 									</label>
 									<input
 										autoComplete="email"
-										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 										id="email"
 										maxLength={254}
 										onChange={(event) => setEmail(event.target.value)}
@@ -1539,7 +1533,7 @@ export default function Home() {
 										autoComplete={
 											mode === "register" ? "new-password" : "current-password"
 										}
-										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+										className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 										id="password"
 										maxLength={128}
 										minLength={12}
@@ -1565,7 +1559,7 @@ export default function Home() {
 									</p>
 								) : null}
 								<button
-									className="w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+									className="w-full rounded-xl bg-brand-600 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-200 transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
 									disabled={submitting}
 									type="submit"
 								>

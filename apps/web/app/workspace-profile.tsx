@@ -91,7 +91,7 @@ export default function WorkspaceProfile({
 			replacePhotoUrl(null);
 			setPhotoFeedback({
 				kind: "error",
-				message: "Nexus could not load your profile photo. Try again later.",
+				message: "Unfoldd could not load your profile photo. Try again later.",
 			});
 			return false;
 		} finally {
@@ -158,7 +158,7 @@ export default function WorkspaceProfile({
 			if (!response.ok) {
 				setPhotoFeedback({
 					kind: "error",
-					message: "Nexus could not save your profile photo. Try again later.",
+					message: "Unfoldd could not save your profile photo. Try again later.",
 				});
 				return;
 			}
@@ -167,7 +167,7 @@ export default function WorkspaceProfile({
 				setPhotoFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm the photo update. Reload your profile before trying again.",
+						"Unfoldd could not confirm the photo update. Reload your profile before trying again.",
 				});
 				return;
 			}
@@ -177,7 +177,7 @@ export default function WorkspaceProfile({
 			setPhotoFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm the photo update. Reload your profile before trying again.",
+					"Unfoldd could not confirm the photo update. Reload your profile before trying again.",
 			});
 		} finally {
 			setPhotoAction(null);
@@ -200,7 +200,7 @@ export default function WorkspaceProfile({
 			if (!response.ok) {
 				setPhotoFeedback({
 					kind: "error",
-					message: "Nexus could not remove your profile photo. Try again later.",
+					message: "Unfoldd could not remove your profile photo. Try again later.",
 				});
 				return;
 			}
@@ -211,7 +211,7 @@ export default function WorkspaceProfile({
 			setPhotoFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm the photo removal. Reload your profile before trying again.",
+					"Unfoldd could not confirm the photo removal. Reload your profile before trying again.",
 			});
 		} finally {
 			setPhotoAction(null);
@@ -246,7 +246,7 @@ export default function WorkspaceProfile({
 			if (!response.ok) {
 				setFeedback({
 					kind: "error",
-					message: "Nexus could not save your profile. Try again later.",
+					message: "Unfoldd could not save your profile. Try again later.",
 				});
 				return;
 			}
@@ -266,7 +266,7 @@ export default function WorkspaceProfile({
 				setFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm the profile update. Reload your profile before trying again.",
+						"Unfoldd could not confirm the profile update. Reload your profile before trying again.",
 				});
 				return;
 			}
@@ -282,7 +282,7 @@ export default function WorkspaceProfile({
 			setFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm the profile update. Reload your profile before trying again.",
+					"Unfoldd could not confirm the profile update. Reload your profile before trying again.",
 			});
 		} finally {
 			setIsSaving(false);
@@ -293,7 +293,7 @@ export default function WorkspaceProfile({
 		<div className="mx-auto max-w-3xl space-y-6">
 			<section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
 				<div className="flex items-center gap-4">
-					<div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-indigo-100 text-lg font-semibold text-indigo-700">
+					<div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand-100 text-lg font-semibold text-brand-700">
 						{photoUrl ? (
 							<Image
 								alt={t("Profile photo")}
@@ -337,7 +337,7 @@ export default function WorkspaceProfile({
 					</label>
 					<input
 						accept="image/jpeg,image/png,image/webp"
-						className="mt-2 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-indigo-700 disabled:opacity-60"
+						className="mt-2 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-brand-700 disabled:opacity-60"
 						disabled={isPhotoLoading || photoAction !== null}
 						id="profile-photo-input"
 						onChange={(event) => void uploadPhoto(event)}
@@ -379,7 +379,7 @@ export default function WorkspaceProfile({
 								{t("Cancel")}
 							</button>
 							<button
-								className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60"
+								className="destructive-button rounded-lg px-3 py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60"
 								disabled={photoAction !== null}
 								onClick={() => void removePhoto()}
 								type="button"
@@ -411,7 +411,7 @@ export default function WorkspaceProfile({
 						</p>
 						<input
 							autoComplete="name"
-							className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+							className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
 							id="profile-display-name"
 							maxLength={80}
 							onChange={(event) => setDisplayName(event.target.value)}
@@ -442,7 +442,7 @@ export default function WorkspaceProfile({
 					) : null}
 
 					<button
-						className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
+						className="rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-60"
 						disabled={isSaving}
 						type="submit"
 					>

@@ -390,7 +390,7 @@ export default function WorkspaceTaskCalendar({
 				setEventFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+						"Unfoldd could not confirm whether the event was created. Refreshing calendar data before another attempt.",
 				});
 				await loadTasks();
 				return;
@@ -401,7 +401,7 @@ export default function WorkspaceTaskCalendar({
 				setEventFeedback({
 					kind: "error",
 					message:
-						"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+						"Unfoldd could not confirm whether the event was created. Refreshing calendar data before another attempt.",
 				});
 				await loadTasks();
 				return;
@@ -420,7 +420,7 @@ export default function WorkspaceTaskCalendar({
 			setEventFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the event was created. Refreshing calendar data before another attempt.",
+					"Unfoldd could not confirm whether the event was created. Refreshing calendar data before another attempt.",
 			});
 			await loadTasks();
 		} finally {
@@ -452,7 +452,7 @@ export default function WorkspaceTaskCalendar({
 			setEventFeedback({
 				kind: "error",
 				message:
-					"Nexus could not confirm whether the event was deleted. Refreshing the calendar.",
+					"Unfoldd could not confirm whether the event was deleted. Refreshing the calendar.",
 			});
 			await loadTasks();
 		} finally {
@@ -479,7 +479,7 @@ export default function WorkspaceTaskCalendar({
 			open={isOpen}
 			onToggle={(event) => setIsOpen(event.currentTarget.open)}
 		>
-			<summary className="cursor-pointer text-lg font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">
+			<summary className="cursor-pointer text-lg font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">
 				{t("Workspace calendar")}
 			</summary>
 			<div className="mt-4 space-y-4">
@@ -595,7 +595,7 @@ export default function WorkspaceTaskCalendar({
 								{t("Event title")}
 							</label>
 							<input
-								className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
+								className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:opacity-60"
 								disabled={submittingEvent}
 								id="calendar-event-title"
 								maxLength={100}
@@ -616,7 +616,7 @@ export default function WorkspaceTaskCalendar({
 							<div className="flex flex-wrap items-center gap-2">
 								<input
 									aria-describedby="calendar-event-date-format calendar-event-date-preview"
-									className="w-40 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm tabular-nums focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:opacity-60"
+									className="w-40 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm tabular-nums focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:opacity-60"
 									disabled={submittingEvent}
 									id="calendar-event-date"
 									inputMode="numeric"
@@ -665,7 +665,7 @@ export default function WorkspaceTaskCalendar({
 							</p>
 						</div>
 						<button
-							className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+							className="rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
 							disabled={submittingEvent || deletingEventId !== null}
 							type="submit"
 						>
@@ -681,7 +681,7 @@ export default function WorkspaceTaskCalendar({
 					<div className="space-y-3" role="alert">
 						<p className="text-sm text-rose-700">
 							{t(
-								"Nexus could not load calendar tasks. Check your connection and try again.",
+								"Unfoldd could not load calendar tasks. Check your connection and try again.",
 							)}
 						</p>
 						<button
@@ -745,7 +745,7 @@ export default function WorkspaceTaskCalendar({
 								{t("Task due")}
 							</span>
 							<span>
-								<span aria-hidden="true" className="mr-1 text-indigo-700">
+								<span aria-hidden="true" className="mr-1 text-brand-700">
 									◆
 								</span>
 								{t("Event")}
@@ -782,7 +782,7 @@ export default function WorkspaceTaskCalendar({
 
 								return (
 									<li
-										className={`${viewMode === "week" ? "min-h-20 xl:min-h-32" : viewMode === "month" ? "min-h-14 xl:min-h-32" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${hasHoliday ? "border-amber-300 bg-amber-50" : dayMarkers.length > 0 ? "border-violet-200 bg-violet-50" : dateKey === focusedDateKey ? "border-indigo-400 bg-indigo-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
+										className={`${viewMode === "week" ? "min-h-20 xl:min-h-32" : viewMode === "month" ? "min-h-14 xl:min-h-32" : "min-h-24 sm:min-h-32"} min-w-0 rounded-md border p-1 sm:p-2 ${hasHoliday ? "border-amber-300 bg-amber-50" : dayMarkers.length > 0 ? "border-violet-200 bg-violet-50" : dateKey === focusedDateKey ? "border-brand-400 bg-brand-50" : isCurrentMonth ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white/40 text-slate-500"}`}
 										data-calendar-date={dateKey}
 										key={dateKey}
 									>
@@ -797,7 +797,7 @@ export default function WorkspaceTaskCalendar({
 												<button
 													aria-label={`${t("Select date")}: ${dateLabel}`}
 													aria-pressed={dateKey === focusedDateKey}
-													className={`min-h-7 min-w-7 max-w-full rounded-md px-1 text-xs font-semibold hover:bg-indigo-100 hover:text-indigo-800 ${dateKey === todayKey ? "bg-indigo-600 text-white" : "border border-current/20"} ${dateKey === focusedDateKey ? "ring-2 ring-indigo-400 ring-offset-1" : ""}`}
+													className={`min-h-7 min-w-7 max-w-full rounded-md px-1 text-xs font-semibold hover:bg-brand-100 hover:text-brand-800 ${dateKey === todayKey ? "bg-brand-600 text-white" : "border border-current/20"} ${dateKey === focusedDateKey ? "ring-2 ring-brand-400 ring-offset-1" : ""}`}
 													data-calendar-date-select="true"
 													disabled={submittingEvent}
 													onClick={() => {
@@ -841,7 +841,7 @@ export default function WorkspaceTaskCalendar({
 												) : null}
 												{dayEvents.length > 0 ? (
 													<span
-														className="text-[10px] leading-none text-indigo-700"
+														className="text-[10px] leading-none text-brand-700"
 														data-calendar-compact-indicator="event"
 													>
 														◆
@@ -909,10 +909,10 @@ export default function WorkspaceTaskCalendar({
 											<ul className="mt-1 hidden space-y-1 xl:block">
 												{dayEvents.map((event) => (
 													<li
-														className="break-words rounded bg-indigo-50 px-1 py-1 text-left text-[11px] text-indigo-800 sm:px-2 sm:text-xs"
+														className="break-words rounded bg-brand-50 px-1 py-1 text-left text-[11px] text-brand-800 sm:px-2 sm:text-xs"
 														key={event.id}
 													>
-														<span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+														<span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-brand-700">
 															{t("Event")}
 														</span>
 														<span className="block font-medium">
@@ -1022,7 +1022,7 @@ export default function WorkspaceTaskCalendar({
 										<ul className="space-y-1">
 											{selectedDateEvents.map((event) => (
 												<li
-													className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900"
+													className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900"
 													key={event.id}
 												>
 													<p className="break-words font-medium">

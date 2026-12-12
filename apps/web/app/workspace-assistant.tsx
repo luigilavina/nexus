@@ -89,7 +89,7 @@ export default function WorkspaceAssistant({
 				</div>
 				{state.status === "error" ? null : (
 					<button
-						className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:cursor-wait disabled:opacity-60"
+						className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-wait disabled:opacity-60"
 						disabled={state.status === "loading"}
 						onClick={() => void loadSummary()}
 						type="button"
@@ -115,10 +115,10 @@ export default function WorkspaceAssistant({
 					role="alert"
 				>
 					<p className="text-sm text-rose-700">
-						{t("Nexus could not load the assistant summary. Try again.")}
+						{t("Unfoldd could not load the assistant summary. Try again.")}
 					</p>
 					<button
-						className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+						className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
 						onClick={() => void loadSummary()}
 						type="button"
 					>
@@ -128,14 +128,14 @@ export default function WorkspaceAssistant({
 			) : (
 				<>
 					<section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-						<p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
+						<p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">
 							{t("Workspace summary")}
 						</p>
 						<p className="mt-3 text-base leading-7 text-slate-800">
 							{state.data.summary}
 						</p>
 						{state.status === "empty" ? (
-							<p className="mt-4 rounded-2xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+							<p className="mt-4 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
 								{t("The selected workspace has no tasks yet.")}
 							</p>
 						) : null}
