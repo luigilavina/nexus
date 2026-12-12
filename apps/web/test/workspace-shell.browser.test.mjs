@@ -1566,7 +1566,7 @@ test("workspace navigation stays at the viewport edge and remains usable across 
 		);
 		await executeScript(sessionId, "document.querySelector('#workspace-name').form.requestSubmit()");
 		await waitFor(
-			async () => await executeScript(sessionId, "return document.querySelector('#workspace-select option:checked')?.textContent === 'Personal space' && Boolean(document.querySelector('#project-name')) && document.body.textContent.includes('Enter a name below to create your first project.')"),
+			async () => await executeScript(sessionId, "return document.querySelector('#workspace-select option:checked')?.textContent === 'Personal space' && Boolean(document.querySelector('#project-name')) && document.body.textContent.includes('Create your first project to get started.')"),
 			"Projects to open with guidance and an empty project list after workspace creation",
 			[webServer, chromeDriver],
 		);

@@ -239,6 +239,8 @@ export default function Home() {
 		items: [],
 	});
 	const [projectName, setProjectName] = useState("");
+	const projectCreateDialog = useRef<HTMLDialogElement>(null);
+	const projectNameInput = useRef<HTMLInputElement>(null);
 	const [projectSubmitting, setProjectSubmitting] = useState(false);
 	const [projectFeedback, setProjectFeedback] = useState<string | null>(null);
 	const projectRequestId = useRef(0);
@@ -705,6 +707,7 @@ export default function Home() {
 			}));
 			saveSelectedProjectId(payload.id);
 			setSelectedProjectId(payload.id);
+			projectCreateDialog.current?.close();
 		} catch {
 			setProjectFeedback(
 				"Unfoldd could not confirm whether project creation completed. Refresh the list before trying again.",
@@ -1163,66 +1166,94 @@ export default function Home() {
 											{projectState.status === "empty" ? (
 												<p className="mt-2 text-sm text-slate-600" role="status">
 													{t(
-														"This workspace has no projects yet. Enter a name below to create your first project.",
+														"This workspace has no projects yet. Create your first project to get started.",
 													)}
 												</p>
 											) : null}
 										</div>
 										<button
-											className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700"
-											onClick={() =>
-												document.getElementById("project-name")?.focus()
-											}
-											type="button"
-										>
-											+ {t("Create a project")}
-										</button>
-									</div>
-									<form
-										className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
-										onSubmit={createProject}
-									>
-										<div className="min-w-0 flex-1">
-											<label
-												className="mb-2 block text-sm font-medium text-slate-700"
-												htmlFor="project-name"
-											>
-												{t("Project name")}
-											</label>
-											<input
-												className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
-												id="project-name"
-												maxLength={100}
-												minLength={1}
-												onChange={(event) => setProjectName(event.target.value)}
-												placeholder={t("Project name")}
-												required
-												value={projectName}
-											/>
-										</div>
-										<button
-											className="mt-3 w-full rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700 disabled:opacity-60 sm:mt-0 sm:w-auto"
+											className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700 disabled:opacity-60"
 											disabled={
 												projectMutationPending ||
 												projectState.status === "idle" ||
 												projectState.status === "loading" ||
 												projectState.status === "error"
 											}
-											type="submit"
+											onClick={() => {
+												setProjectName("");
+												setProjectFeedback(null);
+												projectCreateDialog.current?.showModal();
+												projectNameInput.current?.focus();
+											}}
+											type="button"
 										>
-											{projectSubmitting
-												? t("Creating project…")
-												: t("Create project")}
+											+ {t("Create a project")}
 										</button>
-										{projectFeedback ? (
-											<p
-												className="mt-3 text-sm text-rose-700 sm:mt-0"
-												role="alert"
+									</div>
+									<dialog
+										aria-labelledby="create-project-title"
+										className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl shadow-slate-950/25 backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm"
+										onCancel={(event) => {
+											if (projectSubmitting) event.preventDefault();
+										}}
+										onClose={() => {
+											setProjectName("");
+											setProjectFeedback(null);
+										}}
+										ref={projectCreateDialog}
+									>
+										<form className="space-y-5 p-6" onSubmit={createProject}>
+											<h3
+												className="text-lg font-semibold"
+												id="create-project-title"
 											>
-												{t(projectFeedback)}
-											</p>
-										) : null}
-									</form>
+												{t("Create a project")}
+											</h3>
+											<div>
+												<label
+													className="mb-2 block text-sm font-medium text-slate-700"
+													htmlFor="project-name"
+												>
+													{t("Project name")}
+												</label>
+												<input
+													className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+													id="project-name"
+													maxLength={100}
+													minLength={1}
+													onChange={(event) => setProjectName(event.target.value)}
+													placeholder={t("Project name")}
+													ref={projectNameInput}
+													required
+													value={projectName}
+												/>
+											</div>
+											{projectFeedback ? (
+												<p className="text-sm text-rose-700" role="alert">
+													{t(projectFeedback)}
+												</p>
+											) : null}
+											<div className="flex justify-end gap-2">
+												<button
+													className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold"
+													disabled={projectSubmitting}
+													onClick={() => projectCreateDialog.current?.close()}
+													type="button"
+												>
+													{t("Cancel")}
+												</button>
+												<button
+													className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-200 transition hover:bg-brand-700 disabled:opacity-60"
+													disabled={projectMutationPending}
+													type="submit"
+												>
+													{projectSubmitting
+														? t("Creating project…")
+														: t("Create project")}
+												</button>
+											</div>
+										</form>
+									</dialog>
 									{projectDeleteFeedback ? (
 										<p
 											className={`mt-3 text-sm ${projectDeleteFeedback.kind === "error" ? "text-rose-700" : "text-emerald-700"}`}
@@ -1259,7 +1290,7 @@ export default function Home() {
 											</button>
 										</div>
 									) : projectState.status === "empty" ? null : (
-										<div className="mt-6 grid gap-6 xl:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.5fr)]">
+										<div className="mt-6 grid gap-6 xl:grid-cols-[minmax(220px,0.65fr)_minmax(0,1.8fr)]">
 											<section
 												aria-label={t("Workspace projects")}
 												className="space-y-2"
